@@ -60,23 +60,34 @@ read/write I/O.
     host app talks to the dext through a user client, which this spike does not
     do yet).
 
-The request for the SCSI controller family entitlement is submitted to Apple
-and was pending when this spike was written. While waiting, Apple allows local
-development with developer mode enabled and SIP disabled on a dedicated test
-Mac; see Apple's "Debugging and testing system extensions" documentation.
-Never do that on a primary machine.
+The DriverKit development provisioning profile includes the SCSI controller
+family entitlement; a Developer ID distribution profile for the entitlement is
+still pending. Local development uses developer mode enabled and SIP disabled
+on a dedicated test Mac; see Apple's "Debugging and testing system extensions"
+documentation. Never do that on a primary machine.
 
 ## Current status (2027-01-01)
 
 - The host app and dext build and sign with Apple Development. The automatic
-  DriverKit Team Provisioning Profile contains
-  `com.apple.developer.driverkit.family.scsicontroller`, and the extension
-  activates to `[activated enabled]` on the dedicated M1 (macOS 27.3.1).
-- `kernelmanagerd` matches the dext and attempts to launch it, but spawning
-  fails with `Error Domain=NSPOSIXErrorDomain Code=8 "Exec format error"` and
-  launchd `error=163: Security policy issue` while SIP is enabled. Development-
-  signed system extensions need SIP disabled (and developer mode) on the test
-  Mac; that step is pending.
+  DriverKit Team Provisioning Profile contains the M1's provisioning UDID and
+  `com.apple.developer.driverkit.family.scsicontroller`; clearing a stale cached
+  profile and rebuilding with `-allowProvisioningUpdates
+  -allowProvisioningDeviceRegistration` regenerated it with the device. On the
+  dedicated M1 (macOS 27.3.1) with SIP disabled and developer mode enabled, the
+  extension activates to `[activated enabled]`, `kernelmanagerd` spawns the
+  dext, and the dext creates `/dev/disk4` as a 64 MiB fixed SCSI disk with
+  512-byte logical blocks (product `Virtual Disk`).
+- LUN discovery works, but filesystem formatting and read/write are not yet
+  validated. `diskutil eraseDisk APFS OpenRAIDTest disk4` writes a GPT and an
+  `Apple_APFS` partition, then does not complete; APFS marks the volume
+  `Damaged`, and the dext repeatedly completes zero-length WRITE(10) requests
+  at `lba=1395` from kernel threads. The root cause is still open: the reported
+  CDB/requested transfer length and the dext's completion path both need to be
+  checked. Version 0.1.5 adds rate-limited diagnostics for the first tasks and
+  first zero-length writes; the previous 0.1.4 dext process is stuck in the
+  write loop and must be cleared by a reboot before those diagnostics can be
+  collected from a fresh launch. Reboot and continue the APFS validation before
+  relying on this spike for the macOS data-plane decision.
 - Developer ID archive export reaches provisioning and fails with "Team ...
   does not have permission to create Developer ID provisioning profiles".
   Developer ID distribution needs provisioning profiles for both bundle IDs

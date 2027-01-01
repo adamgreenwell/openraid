@@ -43,6 +43,8 @@ struct OpenRAIDVirtualDisk_IVars {
     uint64_t readBytes;
     uint64_t writeBytes;
     uint64_t lastOpcode;
+    uint64_t debugLogged;
+    uint64_t zeroWriteLogs;
 };
 
 static void set_number(OSDictionary * dict, const char * key, uint64_t value)
@@ -266,6 +268,14 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
     uint8_t out[64] = {};
     uint64_t outLength = 0;
 
+    if (ivars->debugLogged < 400) {
+        ivars->debugLogged++;
+        LOG("TASK n=%llu op=0x%02x size=%u dir=%u req=%llu dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+            ivars->tasks, cdb[0], parallelRequest.fCommandSize, parallelRequest.fTransferDirection,
+            requested, dataLength,
+            cdb[0], cdb[1], cdb[2], cdb[3], cdb[4], cdb[5], cdb[6], cdb[7], cdb[8], cdb[9], cdb[10], cdb[11]);
+    }
+
     auto illegal_request = [&](uint8_t additional_sense_code) {
         reply.fCompletionStatus = kSCSITaskStatus_CHECK_CONDITION;
         reply.fSenseLength = 18;
@@ -287,10 +297,19 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
         }
         const uint64_t offset = lba * kBlockSize;
         if (isWrite) {
+            if (blocks == 0 && ivars->zeroWriteLogs < 6) {
+                ivars->zeroWriteLogs++;
+                LOG("ZEROWRITE req=%llu size=%u dir=%u dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x lba10=%llu blocks10=%llu",
+                    requested, parallelRequest.fCommandSize, parallelRequest.fTransferDirection, dataLength,
+                    cdb[0], cdb[1], cdb[2], cdb[3], cdb[4], cdb[5], cdb[6], cdb[7], cdb[8], cdb[9], cdb[10], cdb[11],
+                    read_be(cdb + 2, 4), read_be(cdb + 7, 2));
+            }
             memcpy(ivars->storage + offset, data, length);
             ivars->writes++;
             ivars->writeBytes += length;
-            LOG("WRITE lba=%llu bytes=%llu ok", lba, length);
+            if (ivars->writes <= 12) {
+                LOG("WRITE lba=%llu blocks=%llu bytes=%llu ok", lba, blocks, length);
+            }
         } else {
             memcpy(data, ivars->storage + offset, length);
             ivars->reads++;
