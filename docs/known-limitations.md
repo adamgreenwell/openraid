@@ -15,6 +15,7 @@
 - No platform adapter or driver exists. Linux `ublk`, the macOS DriverKit software SCSI controller (under evaluation, macOS 27.3+), and the Windows Storport miniport are planned, not implemented.
 - No array can be created, imported, exposed as a block device, mounted, or rebuilt on a real system.
 - No platform feasibility gate has been completed: Linux `ublk` on a target kernel and Windows test-signing have not been exercised in this repository. The macOS DriverKit spike is provisioned, signed with development profiles, and reaches the system-approval stage on the dedicated M1, but the virtual disk has not yet been exercised end to end and the distribution entitlement is pending.
+- The Windows driver signing route, planned support matrix, and uninstall policy are documented in [`windows-driver-signing.md`](windows-driver-signing.md); no Windows Partner Center signing account, EV certificate, driver, or installer exists yet.
 - No virtual-machine integration suite, physical hardware validation, or lab-lane evidence exists yet. Linux, macOS, Windows, and hardware compatibility matrices are future work.
 - The main CI suite runs on Ubuntu; Windows named-pipe tests run on a Windows runner. macOS code paths are not continuously exercised in CI.
 
