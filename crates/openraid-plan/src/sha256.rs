@@ -27,7 +27,7 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     padded.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_be_bytes());
 
     let mut state = H0;
-    for block in padded.chunks_exact(64) {
+    for block in padded.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for (index, word) in w.iter_mut().take(16).enumerate() {
             let offset = index * 4;

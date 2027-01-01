@@ -6,5 +6,5 @@ license.workspace = true
 repository.workspace = true
 description = "Deterministic block-device simulator and fault harness for OpenRAID"
 
-[dependencies]
+[dev-dependencies]
 openraid-core = { path = "../openraid-core", version = "0.1.0" }

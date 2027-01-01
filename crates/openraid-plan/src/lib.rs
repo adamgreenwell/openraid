@@ -168,7 +168,7 @@ impl WorldSnapshot {
         encoder.u64(self.revision);
 
         let mut arrays: Vec<&ArraySnapshot> = self.arrays.iter().collect();
-        arrays.sort_by(|left, right| left.array_uuid.cmp(&right.array_uuid));
+        arrays.sort_by_key(|left| left.array_uuid);
         encoder.u32(u32::try_from(arrays.len()).unwrap_or(u32::MAX));
         for array in arrays {
             encoder.bytes(&array.array_uuid);
@@ -823,9 +823,7 @@ fn apply_operation(operation: &PlanOperation, world: &mut WorldSnapshot) -> Resu
                 generation: 1,
                 members: new_members,
             });
-            world
-                .arrays
-                .sort_by(|left, right| left.array_uuid.cmp(&right.array_uuid));
+            world.arrays.sort_by_key(|left| left.array_uuid);
             Ok(())
         }
         PlanOperation::DeleteArray { array_uuid } => {
