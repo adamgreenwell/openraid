@@ -45,6 +45,10 @@ read/write I/O.
 
 - macOS 27.3 or newer on Apple Silicon (the software-controller APIs were
   introduced in DriverKit 27.3).
+- The DriverKit extension target builds for `arm64e` on Apple Silicon. An
+  `arm64`-only dext activated in System Settings on the test M1
+  (`[activated enabled]`) but did not launch or match `IOUserResources`, so no
+  LUN appeared; the project file sets `ARCHS: "arm64e"` for the dext.
 - Xcode 27.3 with the DriverKit 27.3 SDK.
 - `xcodegen` to generate the Xcode project.
 - An Apple Developer team with these entitlements attached to its profile:

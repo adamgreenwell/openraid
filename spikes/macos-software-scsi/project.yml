@@ -29,6 +29,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Dext/OpenRAIDVirtualDisk.entitlements
         SDKROOT: driverkit
         DRIVERKIT_DEPLOYMENT_TARGET: "27.3"
+        # DriverKit extensions on Apple Silicon are arm64e; an arm64-only
+        # dext activates but does not launch/match on the test M1.
+        ARCHS: "arm64e"
         OTHER_LDFLAGS: ["-framework", "SCSIControllerDriverKit"]
 
   OpenRAIDHost:
