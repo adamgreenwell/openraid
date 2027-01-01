@@ -28,6 +28,16 @@ jobs:
         run: |
           python3 tools/control/generate_client.py --check
           python3 clients/python/test_openraid_control.py
+      - name: Generate security test summary
+        run: |-
+          python3 tools/ci/security_summary.py \
+            --ci-run-url "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --output dist/security-test-summary.md
+      - name: Upload security test summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-test-summary
+          path: dist/security-test-summary.md
 
   hygiene:
     name: Content hygiene
@@ -74,6 +84,8 @@ jobs:
         run: cargo +nightly fuzz run odf_reseal -- -runs=20000 -seed=1
       - name: Fuzz geometry and plan inputs
         run: cargo +nightly fuzz run control_inputs -- -runs=20000 -seed=1
+      - name: Fuzz control protocol decoder
+        run: cargo +nightly fuzz run control_protocol -- -runs=20000 -seed=1
 
   ffi:
     name: C ABI smoke
@@ -92,6 +104,10 @@ jobs:
       - name: Rust boundary tests
         run: cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
       - name: Freestanding static library and C smoke test
+        run: bash tools/ci/ffi_smoke.sh
+      - name: C ABI smoke with AddressSanitizer and UBSan
+        env:
+          OPENRAID_SANITIZE: "1"
         run: bash tools/ci/ffi_smoke.sh
 
   windows-control:

@@ -15,16 +15,21 @@ fi
 
 out="$root/crates/openraid-ffi/target/openraid_ffi_c_smoke"
 link_flags=()
+sanitizer_flags=()
 case "$(uname -s)" in
   Linux)
     link_flags=(-lpthread -ldl -lm)
     ;;
 esac
+if [[ "${OPENRAID_SANITIZE:-0}" == "1" ]]; then
+  sanitizer_flags=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+fi
 
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror \
+  "${sanitizer_flags[@]}" \
   -I"$root/crates/openraid-ffi/include" \
   "$root/crates/openraid-ffi/tests/c_smoke.c" \
-  "$lib" "${link_flags[@]}" \
+  "$lib" "${link_flags[@]}" "${sanitizer_flags[@]}" \
   -o "$out"
 
 "$out"

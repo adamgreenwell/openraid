@@ -247,6 +247,7 @@ MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p openraid-core
 cargo +nightly fuzz run odf_decode -- -runs=20000 -seed=1
 cargo +nightly fuzz run odf_reseal -- -runs=20000 -seed=1
 cargo +nightly fuzz run control_inputs -- -runs=20000 -seed=1
+cargo +nightly fuzz run control_protocol -- -runs=20000 -seed=1
 cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
 bash tools/ci/ffi_smoke.sh
 ```

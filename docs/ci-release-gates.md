@@ -12,11 +12,13 @@ Every push to `main` and every pull request runs these jobs. Names are the GitHu
 | **Content hygiene** | `python3 tools/ci/content_hygiene.py` | No executable or other binary content outside the small fuzz seed fixtures, no credential-like material or host paths, and no secret-bearing file names |
 | **Dependency policy** | `cargo deny check` using `deny.toml` | Allowed licences only, no known advisories or yanked crates, crates.io as the only source, no git dependencies, and no wildcard requirements |
 | **Miri** | `cargo +nightly miri test -p openraid-core` with filesystem isolation disabled so vector tests can read committed files | The portable core tests run under the Miri interpreter; bulk vector and mutation sweeps are gated under `cfg(miri)` and run in the normal test job |
-| **Fuzz smoke** | Three bounded `cargo fuzz` sessions (`odf_decode`, `odf_reseal`, `control_inputs`) | The ODF decoder rejects arbitrary bytes or accepts only canonical blocks, field validation is exercised past the checksum, and plan invariants hold for arbitrary control inputs |
-| **C ABI smoke** | FFI workspace format/clippy, `cargo test` for the boundary crate, then `bash tools/ci/ffi_smoke.sh` | The allocation-free C ABI compiles, links as a freestanding static library, and passes a C consumer test with the public header |
+| **Fuzz smoke** | Four bounded `cargo fuzz` sessions (`odf_decode`, `odf_reseal`, `control_inputs`, `control_protocol`) | The ODF decoder rejects arbitrary bytes or accepts only canonical blocks, field validation is exercised past the checksum, plan invariants hold for arbitrary control inputs, and every control-protocol input yields valid JSON responses |
+| **C ABI smoke** | FFI workspace format/clippy, `cargo test` for the boundary crate, `bash tools/ci/ffi_smoke.sh`, then the same C smoke with `OPENRAID_SANITIZE=1` (ASan/UBSan) | The allocation-free C ABI compiles, links as a freestanding static library, and passes a C consumer test with the public header under sanitizers |
 | **Windows control transport** | `cargo test -p openraid-control` on `windows-latest` | The named-pipe transport, peer-user token check, framing, and typed client work on a real Windows runner |
 
 The full vector suite includes inputs that make Miri impractical (thousands of 4096-byte CRC computations, range plans, and multi-kilobyte scrub sweeps). Those tests carry explicit `cfg_attr(miri, ignore = "...")` annotations or a file-level `cfg(not(miri))`; they are not removed and still run in the normal test job.
+
+The Rust job also generates and uploads the `security-test-summary` artifact via `tools/ci/security_summary.py`. Release candidates must attach that artifact for the tagged commit; it lists the configured gates, fuzz targets, dependency policy, scope, and known platform limitations. It is a summary of the gate inventory and scope, not a substitute for reading individual CI job conclusions and the threat register.
 
 ## Branch protection
 
@@ -59,6 +61,12 @@ python3 tools/ci/content_hygiene.py
 ### Fuzzing
 
 Targets live in `fuzz/` and are deliberately outside the root workspace. CI runs bounded sessions rather than unbounded campaigns. A crash report, minimized input, or new invariant should become a committed regression test or vector before the fix is merged. Locally generated corpora and artifacts are ignored by git.
+
+`.github/workflows/fuzz-schedule.yml` runs a daily campaign over every target (`control_protocol` covers the control JSON decoder and in-process service), minimizes the cached corpus with `cargo fuzz cmin`, and uploads crash artifacts on failure. Committed seeds live under `fuzz/corpus/*/seed.*`; generated corpus entries are not committed.
+
+### Sanitizers
+
+The C ABI C smoke test is compiled and run with AddressSanitizer and UndefinedBehaviorSanitizer (`OPENRAID_SANITIZE=1`). Rust fuzz targets are built with cargo-fuzz's sanitizer instrumentation, and the portable core is exercised under Miri. The platform drivers will need their own sanitizer/static-analysis plan when those toolchains are available.
 
 ### Miri
 
