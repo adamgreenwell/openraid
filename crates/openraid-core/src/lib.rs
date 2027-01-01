@@ -19,6 +19,8 @@ pub mod plan;
 #[cfg(feature = "alloc")]
 pub mod state;
 pub mod types;
+#[cfg(feature = "alloc")]
+pub mod verify;
 
 pub use crc32c::{CRC32C_POLY, crc32c};
 pub use format::{
@@ -41,4 +43,8 @@ pub use state::{
 pub use types::{
     BLOCK_SIZE, Geometry, GeometryError, LbaMapping, MAX_MEMBERS, MemberRole, ParityPlacement,
     RaidLevel,
+};
+#[cfg(feature = "alloc")]
+pub use verify::{
+    DataAreaReader, ParityKind, ScrubError, ScrubIssue, ScrubReport, UnverifiedReason, scrub_volume,
 };

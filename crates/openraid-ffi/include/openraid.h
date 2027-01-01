@@ -20,6 +20,8 @@
  *   still use a non-NULL pointer. Output pointers may be NULL only where a
  *   zero length makes no storage necessary, except that q_out for a two-parity
  *   level is always required, even for a zero-length block.
+ * - Mapping and member-block values are data-area-relative, as defined by the
+ *   portable core. For ODF v1 an adapter adds the member's data_start_block.
  *
  * Threading
  * ---------

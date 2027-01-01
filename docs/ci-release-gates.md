@@ -15,7 +15,7 @@ Every push to `main` and every pull request runs these jobs. Names are the GitHu
 | **Fuzz smoke** | Three bounded `cargo fuzz` sessions (`odf_decode`, `odf_reseal`, `control_inputs`) | The ODF decoder rejects arbitrary bytes or accepts only canonical blocks, field validation is exercised past the checksum, and plan invariants hold for arbitrary control inputs |
 | **C ABI smoke** | FFI workspace format/clippy, `cargo test` for the boundary crate, then `bash tools/ci/ffi_smoke.sh` | The allocation-free C ABI compiles, links as a freestanding static library, and passes a C consumer test with the public header |
 
-The full vector suite includes inputs that make Miri impractical (thousands of 4096-byte CRC computations and range plans). Those tests carry explicit `cfg_attr(miri, ignore = "...")` annotations; they are not removed and still run in the normal test job.
+The full vector suite includes inputs that make Miri impractical (thousands of 4096-byte CRC computations, range plans, and multi-kilobyte scrub sweeps). Those tests carry explicit `cfg_attr(miri, ignore = "...")` annotations or a file-level `cfg(not(miri))`; they are not removed and still run in the normal test job.
 
 ## Branch protection
 

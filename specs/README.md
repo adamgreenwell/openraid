@@ -11,6 +11,7 @@ These documents define normative behavior for the portable core and its consumer
 | [Array state machine](array-state.md) | Draft v1.0 — implemented by `openraid-core` | Import phases, member states, availability, degraded-write policy |
 | [Simulator model](simulator.md) | Implemented by `openraid-sim` | Volatile-cache crash model, fault classes, file-backed devices |
 | [Write-intent journal](write-intent-journal.md) | Design accepted — codec and recovery driver not implemented | Mirrored journal slots, writer ordering, replay rules |
+| [Scrub and verification](scrub.md) | Draft v1.0 — implemented by `openraid-core` | Read-only mirror comparison and parity verification, issue kinds, and report rules |
 
 ## Conventions
 

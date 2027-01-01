@@ -59,6 +59,8 @@ in_unit = u mod S
 `slot` is the logical data-slot index. A physical copy lives at member block
 `s * S + in_unit`. Which member(s) hold that copy depends on the level and rotation. For mirrors, every copy uses the same member block offset.
 
+**Addressing note:** block addresses in this specification, in `Geometry` mapping helpers, and in range-plan extents are **data-area-relative** (starting at zero for the first data block). ODF v1 places the data area at absolute member block 16 (`data_start_block`), so a platform adapter adds the member's data start block before issuing device I/O. The ODF capacity calculation (`member_blocks - 32` data blocks) is the same quantity used as the member capacity input here.
+
 Example: RAID 5, four members, `S = 2` has `k = 3` and six payload blocks per stripe. LBA 0 maps to stripe 0, slot 0, in-unit 0, on member 1 (P is member 0). LBA 6 maps to stripe 1, slot 0, in-unit 0, on member 2 (P is member 1).
 
 ## Capacity

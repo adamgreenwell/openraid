@@ -45,6 +45,8 @@ Header, implementation, C smoke test, and documentation change together in the s
 - Output buffers must not overlap input buffers.
 - On error, an output buffer may contain partial scratch data; the return status is the only indication of success. Never use an output after a non-`OPENRAID_OK` status.
 
+Geometry mapping and `openraid_geometry_member_block` return data-area-relative block addresses, matching the portable core. For ODF v1, the adapter adds the member's `data_start_block` (16) before issuing absolute device I/O.
+
 ## Error codes
 
 All fallible functions return `openraid_status` (`int32_t`). `OPENRAID_OK` is zero. `openraid_status_name()` returns a static ASCII string for diagnostics and is safe for null/unknown inputs (it returns `"unknown"`).
