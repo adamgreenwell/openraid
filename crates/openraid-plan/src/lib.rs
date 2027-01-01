@@ -437,6 +437,10 @@ pub enum PlanRequest {
         array_uuid: Uuid,
         protected: bool,
     },
+    RemoveMember {
+        array_uuid: Uuid,
+        member: MemberIdentity,
+    },
 }
 
 /// Resolved mutation stored in a plan.
@@ -469,6 +473,10 @@ pub enum PlanOperation {
     SetProtection {
         array_uuid: Uuid,
         protected: bool,
+    },
+    RemoveMember {
+        array_uuid: Uuid,
+        member: MemberIdentity,
     },
 }
 
@@ -519,6 +527,12 @@ pub enum PlanWarning {
     ProtectionWillBeEnabled,
     /// The volume protection flag will be disabled (explicit unlock).
     ProtectionWillBeDisabled,
+    /// The listed member will be removed from the array.
+    MemberWillBeRemoved,
+    /// A RAID 1 array will have fewer mirror copies after removal.
+    MirrorDepthReduced,
+    /// The removed member's ODF metadata will be cleared.
+    MemberMetadataWillBeCleared,
 }
 
 /// Observed state of a member included in the plan.
@@ -584,6 +598,7 @@ pub enum PlanError {
     Geometry(GeometryError),
     InvalidArrayState,
     ArrayProtected,
+    MemberRemovalUnsupported,
     ArithmeticOverflow,
     InvalidConfirmationLifetime,
     CorruptState,
@@ -1013,6 +1028,77 @@ fn create_plan(request: &PlanRequest, world: &WorldSnapshot) -> Result<Plan, Pla
                 None,
             )
         }
+        PlanRequest::RemoveMember { array_uuid, member } => {
+            let array = find_array(world, array_uuid).ok_or(PlanError::ArrayNotFound)?;
+            if array.protected {
+                return Err(PlanError::ArrayProtected);
+            }
+            validate_array_shape(array)?;
+            if !member.is_valid() {
+                return Err(PlanError::InvalidMemberIdentity);
+            }
+            if array.geometry.level() != RaidLevel::Raid1 {
+                return Err(PlanError::MemberRemovalUnsupported);
+            }
+            if array.members.len() < 3 {
+                return Err(PlanError::MemberRemovalUnsupported);
+            }
+            let target_index = array
+                .members
+                .iter()
+                .position(|candidate| candidate.identity() == *member)
+                .ok_or(PlanError::MemberNotAvailable)?;
+            let target = &array.members[target_index];
+            if !matches!(target.state, MemberState::InSync | MemberState::Missing) {
+                return Err(PlanError::InvalidArrayState);
+            }
+            let remaining: Vec<&MemberSnapshot> = array
+                .members
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != target_index)
+                .map(|(_, candidate)| candidate)
+                .collect();
+            if remaining
+                .iter()
+                .any(|candidate| candidate.state != MemberState::InSync)
+            {
+                return Err(PlanError::InvalidArrayState);
+            }
+            let new_members =
+                u16::try_from(remaining.len()).map_err(|_| PlanError::MemberRemovalUnsupported)?;
+            Geometry::new(
+                RaidLevel::Raid1,
+                new_members,
+                array.geometry.stripe_blocks(),
+            )
+            .map_err(|_| PlanError::MemberRemovalUnsupported)?;
+            let mut ranges = Vec::new();
+            for candidate in &remaining {
+                ranges.extend(metadata_ranges(
+                    &candidate.identity(),
+                    candidate.member_blocks,
+                )?);
+            }
+            let mut warnings = vec![
+                PlanWarning::MemberWillBeRemoved,
+                PlanWarning::MirrorDepthReduced,
+            ];
+            if target.state == MemberState::InSync {
+                ranges.extend(metadata_ranges(member, target.member_blocks)?);
+                warnings.push(PlanWarning::MemberMetadataWillBeCleared);
+            }
+            (
+                PlanOperation::RemoveMember {
+                    array_uuid: *array_uuid,
+                    member: *member,
+                },
+                observations(array),
+                ranges,
+                warnings,
+                None,
+            )
+        }
     };
 
     let mut plan = Plan {
@@ -1048,6 +1134,9 @@ fn encode_warning(encoder: &mut Encoder, warning: PlanWarning) {
         PlanWarning::NotSecureErase => encoder.u8(10),
         PlanWarning::ProtectionWillBeEnabled => encoder.u8(11),
         PlanWarning::ProtectionWillBeDisabled => encoder.u8(12),
+        PlanWarning::MemberWillBeRemoved => encoder.u8(13),
+        PlanWarning::MirrorDepthReduced => encoder.u8(14),
+        PlanWarning::MemberMetadataWillBeCleared => encoder.u8(15),
     }
 }
 
@@ -1104,6 +1193,11 @@ fn compute_plan_digest(plan: &Plan) -> [u8; 32] {
             encoder.u8(8);
             encoder.bytes(array_uuid);
             encoder.bool(*protected);
+        }
+        PlanOperation::RemoveMember { array_uuid, member } => {
+            encoder.u8(9);
+            encoder.bytes(array_uuid);
+            encoder.identity(member);
         }
     }
     match plan.capacity_blocks {
@@ -1174,6 +1268,10 @@ fn request_from_operation(operation: &PlanOperation) -> PlanRequest {
         } => PlanRequest::SetProtection {
             array_uuid: *array_uuid,
             protected: *protected,
+        },
+        PlanOperation::RemoveMember { array_uuid, member } => PlanRequest::RemoveMember {
+            array_uuid: *array_uuid,
+            member: *member,
         },
     }
 }
@@ -1269,6 +1367,50 @@ fn apply_operation(operation: &PlanOperation, world: &mut WorldSnapshot) -> Resu
                 .find(|array| &array.array_uuid == array_uuid)
                 .ok_or(ApplyError::PlanMismatch)?;
             array.protected = *protected;
+            Ok(())
+        }
+        PlanOperation::RemoveMember { array_uuid, member } => {
+            let detached = {
+                let array = world
+                    .arrays
+                    .iter_mut()
+                    .find(|array| &array.array_uuid == array_uuid)
+                    .ok_or(ApplyError::PlanMismatch)?;
+                if array.protected || array.geometry.level() != RaidLevel::Raid1 {
+                    return Err(ApplyError::PlanMismatch);
+                }
+                let index = array
+                    .members
+                    .iter()
+                    .position(|candidate| candidate.identity() == *member)
+                    .ok_or(ApplyError::PlanMismatch)?;
+                let target = array.members.remove(index);
+                let new_members =
+                    u16::try_from(array.members.len()).map_err(|_| ApplyError::PlanMismatch)?;
+                array.geometry = Geometry::new(
+                    RaidLevel::Raid1,
+                    new_members,
+                    array.geometry.stripe_blocks(),
+                )
+                .map_err(|_| ApplyError::PlanMismatch)?;
+                array.generation = array.generation.saturating_add(1);
+                for remaining in &mut array.members {
+                    remaining.state = MemberState::InSync;
+                    remaining.generation = array.generation;
+                }
+                array.phase = ArrayPhase::Clean;
+                (target.state == MemberState::InSync).then_some(target)
+            };
+            if let Some(target) = detached {
+                let mut target = target;
+                target.state = MemberState::InSync;
+                target.generation = 0;
+                world.unassigned_members.push(target);
+                world.unassigned_members.sort_by(|left, right| {
+                    (left.member_uuid, left.device_fingerprint)
+                        .cmp(&(right.member_uuid, right.device_fingerprint))
+                });
+            }
             Ok(())
         }
     }
