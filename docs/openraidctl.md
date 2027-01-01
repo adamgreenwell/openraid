@@ -172,4 +172,4 @@ openraidctl --pipe openraid-control job list
 
 ## Tests
 
-`crates/openraid-control/tests/cli.rs` runs the compiled binary against a live Unix-domain socket server and covers capabilities, the create/start/progress/budget/list/events/pause/resume lifecycle, failed-job output, JSON and human API errors, usage/transport/completion exit codes, environment-based endpoint selection, and throttle flag validation. The Unix-socket tests run on Linux and macOS; the binary and its Windows named-pipe path compile for Windows.
+`crates/openraid-control/tests/cli.rs` runs the compiled binary against a live Unix-domain socket server and covers capabilities, the create/start/progress/budget/list/events/pause/resume lifecycle, failed-job output, JSON and human API errors, usage/transport/completion exit codes, environment-based endpoint selection, and throttle flag validation. The Unix-socket tests run on Linux and macOS. `crates/openraid-control/tests/cli_windows.rs` runs the same binary against a Windows named-pipe server on the `windows-latest` CI job, covering capabilities, job creation/listing, and the `--socket` usage error.
