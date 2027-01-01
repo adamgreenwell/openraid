@@ -1,6 +1,6 @@
 # OpenRAID
 
-**Status: Phase 0/1 software foundation in progress. The portable core's ODF, mapping, parity, recovery, state-machine, simulator, fuzzing, and CI layers are implemented and tested; there is no runnable array engine, kernel driver, or installer yet.**
+**Status: pre-release software foundation. The portable core's ODF, mapping, parity, recovery, state machine, simulator, plan/apply engine, job manager, inspector, maintenance runners, C ABI, fuzzing, and local control protocol are implemented and tested; there is no runnable array engine, privileged daemon, kernel driver, or installer yet.**
 
 OpenRAID is a proposed free, open-source software RAID system for **Linux, macOS, and Windows**. It creates and manages redundant arrays, exposes them as ordinary block volumes, lets the operating system provide the filesystem, and makes recovery and device health first-class features.
 
@@ -47,12 +47,15 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [C ABI v1.0](docs/c-abi.md) | Freestanding boundary, opaque handles, ownership, error codes, and threading contract |
 | [Lab lanes](docs/lab-lanes.md) | Lane rules, disposable-device safety, snapshot/cleanup checklist, and register template |
 | [Recovery runbooks](docs/recovery-runbooks.md) | Evidence collection and safe-first steps for failed, degraded, or ambiguous member sets |
+| [User manual](docs/user-manual.md) | Pre-release usage: building from source, the inspector, plan/apply, the control API, and current gaps |
+| [Known limitations](docs/known-limitations.md) | What cannot be done yet across platforms, operations, filesystems, control API, and release tooling |
+| [Compatibility](docs/compatibility.md) | Version, platform, filesystem, on-disk format, and API compatibility status and rules |
 | [Community guidelines](CODE_OF_CONDUCT.md) | Expected behavior and reporting route |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
 
 ## Project tracking
 
-Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/users/adamgreenwell/projects/21) GitHub Project. The [issue backlog](https://github.com/adamgreenwell/openraid/issues) contains nine phase epics and 86 work items, each with acceptance criteria and Phase, Area, Work type, Priority, Effort, and Status fields. Project views include Backlog, Epics, and Critical Path.
+Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/users/adamgreenwell/projects/21) GitHub Project. The [issue backlog](https://github.com/adamgreenwell/openraid/issues) contains nine phase epics and 88 work items, each with acceptance criteria and Phase, Area, Work type, Priority, Effort, and Status fields. Project views include Backlog, Epics, and Critical Path.
 
 ## Current code
 

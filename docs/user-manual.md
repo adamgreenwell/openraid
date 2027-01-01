@@ -1,0 +1,157 @@
+# OpenRAID user manual (pre-release)
+
+**Status:** pre-release. There is no installable OpenRAID release yet: no privileged daemon, platform adapter, driver, `openraidctl` command, or desktop application ships today. This manual documents what the source tree provides, how to use it safely, and what is not yet available. It will be expanded as the platform layers and packaging land.
+
+> **Safety first:** OpenRAID is storage software under active development. Do not use the current source tree to write to disks that contain data you cannot lose. There is no repair tool and no supported way to create or mount an array on real disks yet. Start with the [recovery runbooks](recovery-runbooks.md) if you are investigating existing member disks.
+
+## 1. Before you start
+
+- **No supported release exists.** No binary package, installer, service, kernel extension, driver, or signed release artifact has been published. Builds from `main` are for development and evaluation with synthetic images.
+- **Build requirements:** Rust stable **1.101.0** and Cargo (workspace edition 2024), Python 3 for the generator and client tests, and a C compiler for the C ABI smoke test. No nightly toolchain is required for normal builds; Miri and cargo-fuzz use nightly.
+- **What CI covers:** the main test suite runs on Ubuntu, the C ABI smoke test and sanitizer run on Ubuntu, and the Windows named-pipe transport runs on a Windows runner. macOS socket code is tested locally when a macOS host is available.
+- **Supported host platforms today:** none as a working array system. The portable core has no OS dependencies; platform adapters are future work (see section 3).
+
+## 2. Installation
+
+There is nothing to install yet. In particular, there is no `.deb`, package repository, macOS installer or System Extension, Windows installer, systemd unit, or Windows service.
+
+To build and test from source:
+
+```bash
+git clone https://github.com/adamgreenwell/openraid.git
+cd openraid
+cargo test --workspace
+cargo build --release -p openraid-inspect
+```
+
+Useful development checks (see [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list):
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
+bash tools/ci/ffi_smoke.sh
+python3 tools/ci/content_hygiene.py
+cargo deny check
+```
+
+The only command-line program built by the workspace today is `openraid-inspect`. The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
+
+## 3. Platforms, filesystems, and RAID levels
+
+### Platforms
+
+No storage data path exists yet on any platform. The planned adapters are:
+
+- **Linux:** a userspace block device through the `ublk` framework (kernel 6.0 or newer, built on io_uring); no custom kernel module is planned for the first release.
+- **macOS:** a storage kernel extension using IOKit and IOStorageFamily, subject to signing and approval.
+- **Windows:** an x64 Storport virtual miniport, with test-signing and production-signing plans.
+
+Until those adapters, the daemon, and packaging exist, OpenRAID cannot create, import, expose, or mount an array on a real system.
+
+### Filesystems
+
+OpenRAID is designed to expose arrays as ordinary block volumes and let the operating system's native filesystem driver provide the filesystem. **No filesystem has been validated with OpenRAID yet**, because no block volume can be exposed. The intended coverage in the project plan is:
+
+- Linux: ext4, XFS, Btrfs, FAT/exFAT as supported by the kernel;
+- macOS: APFS and HFS+;
+- Windows: NTFS, ReFS, and exFAT.
+
+These are planned targets, not compatibility claims. Booting from an OpenRAID volume is out of scope.
+
+### RAID levels
+
+The portable mapping, parity, recovery, and verification core implements:
+
+| Level | Minimum members | Notes |
+| --- | ---: | --- |
+| non-RAID | 1 | Single member |
+| RAID 0 | 2 | Striped, no redundancy |
+| RAID 1 | 2 | Mirrored copies |
+| RAID 4 | 3 | Dedicated parity member |
+| RAID 5 | 3 | Rotating single parity |
+| RAID 6 | 4 | Rotating P and Q parity |
+| RAID 6+ | 4 | Dedicated P and Q members |
+| RAID 10 | 4, even | Mirrored stripe pairs |
+
+Logical blocks are 4096 bytes; the platform adapter is responsible for any 512-byte sector translation. Core correctness does not mean a driver can expose every level yet: platform integration of the levels is future work.
+
+## 4. Creating and managing arrays
+
+There is no user-facing array creation, import, mount, or rebuild flow yet. No CLI command or GUI can create an array.
+
+The portable plan/apply engine in `crates/openraid-plan` is the future control flow:
+
+1. **Inventory** produces a world snapshot of arrays and unassigned members.
+2. **Generate a plan** for one operation: create array, delete array, erase volume, set degraded writes, certify device, zero device, quick-zero device, set protection, or remove a member.
+3. **Review** the plan's warnings, affected ranges, canonical state digest, and plan digest.
+4. **Confirm** within the short-lived (300 second) confirmation window; the confirmation is bound to the plan and state digests.
+5. **Apply** updates the snapshot, increments the revision, and writes an audit entry. Applying a plan does not itself write to disks; a platform adapter will execute the planned ranges.
+
+Current safeguards enforced by the engine include: stale-state and tampered-plan refusal, replay rejection, explicit confirmation, protection flags that refuse `DeleteArray`, `EraseVolume`, and `RemoveMember` until protection is explicitly disabled, and RAID 1 member removal limited to arrays that keep at least two members with all remaining members in sync. Non-RAID1 member removal/reshape is not implemented.
+
+The world snapshot can be persisted with a CRC32C-checked encoding (`WorldSnapshot::encode_state` / `decode_state`). See [`specs/plan-apply.md`](../specs/plan-apply.md) for the full contract.
+
+## 5. CLI and API usage
+
+### `openraid-inspect` (available now)
+
+`openraid-inspect` is a read-only inspector for ODF v1 member images or devices. It reads only the four 4096-byte superblock copies, reports full fingerprints only as a 4-byte prefix, and never imports, formats, mounts, or writes.
+
+```bash
+# Build once, then inspect one or more member images:
+cargo build --release -p openraid-inspect
+./target/release/openraid-inspect /path/to/member-a /path/to/member-b
+
+# Stable deterministic JSON output:
+./target/release/openraid-inspect --json /path/to/member-a /path/to/member-b > inspection.json
+```
+
+Exit codes: `0` report produced (including unrecognized or ambiguous members); `64` usage error; `65` at least one input could not be read. See [`specs/inspector.md`](../specs/inspector.md) for member statuses, array summaries, and limitations. The inspector does not verify data/parity consistency; a read-only scrub exists only as the library in `openraid-core`.
+
+### Control API v1 (library / integration only)
+
+A privileged service and `openraidctl` do not exist yet. The `openraid-control` crate provides the versioned JSON protocol, capability discovery, job methods, framing, a typed Rust client, and local transports:
+
+- **Unix:** a Unix-domain socket with mode 0600 and peer-UID authentication (`UnixServer`, `UnixClient`).
+- **Windows:** a byte-mode named pipe with a protected DACL limited to the current user and a peer-user SID check (`WindowsServer`, `WindowsClient`).
+
+Transport framing is a 4-byte little-endian length followed by UTF-8 JSON, with a 1 MiB frame limit. Example request and response:
+
+```json
+{"id":1,"api":{"major":1,"minor":0},"method":{"type":"capabilities"}}
+```
+
+```json
+{"id":1,"api":{"major":1,"minor":0},"ok":true,"result":{"type":"capabilities","capabilities":{"protocol":"openraid-control","api_major":1,"api_minor":0,"job_kinds":["scrub","rebuild","certify","zero","quick_zero"],"methods":["capabilities","create_job","get_job","list_jobs","start_job","pause_job","resume_job","cancel_job","fail_job","report_progress","available_budget","list_events"],"event_stream":true,"plan_apply":false,"inspection":false}},"error":null}
+```
+
+Capabilities currently advertise only the job methods: `plan_apply` and `inspection` are `false`, and inventory, plan/apply, inspection, and audit methods are future capability-gated additions. The service keeps jobs in memory through the portable job manager and supports scrub, rebuild, certify, zero, and quick-zero job kinds with pause/resume/cancel, throttle budgets, progress reporting, events, and optional file-backed checkpoints.
+
+A generated Python client stub is in [`clients/python/openraid_control.py`](../clients/python/openraid_control.py) (`UnixSocketTransport` + typed method wrappers). It can talk to a Unix socket that you or a test starts yourself; no daemon is provided. On Windows, use the Rust client or extend the generated transport. Do not expose the socket or pipe through a network proxy.
+
+The machine-readable schema is [`crates/openraid-control/schema/control-v1.json`](../crates/openraid-control/schema/control-v1.json); regenerate the Python client with `python3 tools/control/generate_client.py` after changing it. See [`specs/control-api.md`](../specs/control-api.md) for version negotiation, errors, and pending work.
+
+### Maintenance and verify libraries (library only)
+
+- `openraid-maintenance` implements certify, zero, and quick-zero runners over a `MaintenanceDevice` trait, integrated with job progress and plan/apply requests. None of these is a secure erase.
+- `openraid-core` provides the read-only scrub/verification engine reporting mirror and parity mismatches without repairing or choosing a copy.
+- `openraid-sim` provides deterministic in-memory and file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection for tests.
+
+Neither maintenance nor scrub has a command-line entry point yet.
+
+## 6. Recovery and support
+
+Follow [`docs/recovery-runbooks.md`](recovery-runbooks.md) for failed, degraded, or ambiguous member sets. The safe default is: stop writes, unmount or quiesce the volume, and do not run repair, format, or "fix" commands. Collect inspector output as evidence before any write; a report is evidence, not a recovery decision.
+
+For diagnostics, `openraid-inspect` reads only superblock copies and redacts the full fingerprint. The support-report redactor in `openraid-inspect` (`SupportRedactor`) redacts known serials, path-like tokens, credentials, and private-key blocks from free text. Review any report before sharing it; redaction is best-effort.
+
+## 7. Known limitations and compatibility
+
+See [`docs/known-limitations.md`](known-limitations.md) for the current list of missing platform and safety capabilities, and [`docs/compatibility.md`](compatibility.md) for platform, filesystem, format, and upgrade compatibility status and rules.
+
+## 8. Getting help
+
+- Search or open an issue in the [OpenRAID repository](https://github.com/adamgreenwell/openraid/issues).
+- Report vulnerabilities privately as described in [`SECURITY.md`](../SECURITY.md); do not open a public issue for a suspected vulnerability.
+- Contribution and original-work rules are in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
