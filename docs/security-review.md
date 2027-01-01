@@ -6,7 +6,7 @@
 
 **Reviewed commit:** `b169b08` (initial software-only scope)
 
-**Status:** initial review completed for the implemented software-only components, with same-day addenda covering the Unix control daemon (`openraidd`) and its accept loop, endpoint policy, and logging, and the read-only macOS identity-mapping package (`macos/OpenRAIDIdentity`). The platform-layer review is still pending because the privileged storage service, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
+**Status:** initial review completed for the implemented software-only components, with same-day addenda covering the Unix control daemon (`openraidd`) and its accept loop, endpoint policy, and logging, the read-only macOS identity-mapping package (`macos/OpenRAIDIdentity`), and the Windows Storport test-signing spike (#15). The platform-layer review is still pending because the privileged storage service, production platform adapters, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
 
 ## Scope
 
@@ -17,12 +17,13 @@ In scope:
 - the local control transports (Unix-domain sockets and Windows named pipes), the in-process job service, and the generated Python client stub;
 - the Unix control daemon (`openraidd`): private socket-directory/liveness policy, bounded concurrent accept loop, per-connection deadlines, sanitized logging, and graceful shutdown (see the addendum);
 - the read-only macOS identity-mapping Swift package (`macos/OpenRAIDIdentity`): IOKit/Disk Arbitration enumeration, normalization, fingerprint derivation, conflict detection, and BSD-object-to-member mapping (see the addendum);
+- the test-signed Windows Storport Phase 0 spike (`drivers/windows/openraid-storport`): a root-enumerated virtual miniport exposing one read-only RAM disk, and its test-signing procedure (see the addendum);
 - CI configuration, dependency policy, content hygiene, and the SBOM/checksum/release-metadata tooling.
 
 Out of scope because the components do not exist yet:
 
 - the privileged storage service and its policy/audit surfaces, and the Windows named-pipe daemon host (the Unix control daemon is covered by the addendum);
-- the Linux ublk adapter, macOS driver and client app, and Windows Storport driver/service;
+- the Linux ublk adapter, macOS driver and client app, and production Windows Storport driver/service (the Phase 0 Windows spike is covered by the addendum);
 - installers, packages, platform signing, notarization, and update/notification paths;
 - physical hardware lanes and lab infrastructure;
 - maintainer repository settings such as branch protection, tag protection, and the protected release environment.
@@ -145,6 +146,21 @@ Outcome: no findings. Limitations are recorded outside the register: only the in
 | DR-04 | Low | The SCSI CDB parser is a new untrusted-input surface. It must validate CDB length/opcode, LUN, LBA range, transfer length, direction, and buffer size before any member I/O, and fail closed. The spike has a small hand-written parser but no fuzz target or property tests yet. | **Open** — add parser tests and a fuzz target before the adapter handles real arrays. | Maintainer | #40 |
 
 No Critical or High findings were identified in the design. DR-01 is a distribution/entitlement gate rather than a code vulnerability; DR-02 through DR-04 become code findings if the implementation omits the stated controls. The design appropriately keeps RAID mapping and member-device access out of the dext and requires SCSI validation on both sides of the user-client boundary.
+
+## SEC-REVIEW-001 addendum: Windows Storport test-signing spike (2027-01-01)
+
+**Scope:** the Phase 0 Windows driver spike under [`drivers/windows/openraid-storport`](../drivers/windows/openraid-storport/README.md) (added for #15): a root-enumerated x64 Storport virtual miniport with one 16 MiB read-only RAM disk, its INF/package, and the lab test-signing and verification procedure.
+
+Reviewed:
+
+- **Device boundary:** root-enumerated virtual miniport (`VirtualDevice = TRUE`) with one target and LUN; no hardware provider, no interrupts, no DMA, no access to physical devices or host disks, and no claim on the boot disk. The only storage is a 16 MiB nonpaged pool buffer filled once with a deterministic pattern.
+- **SCSI surface:** bounds-checked LBA and transfer length, CDB length checks, READ(10/16), INQUIRY/VPD, READ CAPACITY, MODE SENSE, REPORT LUNS, and a fixed-size sense buffer; WRITE(10/16) always fails with DATA PROTECT / WRITE PROTECTED; unknown opcodes return CHECK CONDITION.
+- **Lifecycle and unload:** `devcon remove` removes the device and stops the service; reinstall recreates the disk. Driver Verifier (`/standard`) ran with `openraid.sys` loaded and the full read-only/pattern/write-refusal verification passed; `/reset` cleared verification.
+- **Signing and lab scope:** only a self-signed lab test certificate and test-signing mode were used, in a disposable VM with Secure Boot off. The private key stays on the build host and is not in the repository. The spike is not a production driver, has no OpenRAID array logic or persistent data, and must be replaced before production signing. The production signing/attestation/WHCP route is documented in [`windows-driver-signing.md`](windows-driver-signing.md).
+
+**Evidence:** [spike README validation results](../drivers/windows/openraid-storport/README.md), including Windows 11 Pro x64 build 26300.9457, install/enumeration output, pattern verification, Driver Verifier query, and unload/reinstall. The verification script had two test-harness issues found and fixed during validation: .NET's default 4 KiB stream buffer over-read past the end of the 16 MiB disk, and PowerShell boolean-operator output capture hid individual PASS lines; both are fixed in the committed script.
+
+Outcome: no findings in the Phase 0 spike scope. Production review remains gated on the adapter, service, installer, production signing, and physical lane.
 
 ## Next review gates
 

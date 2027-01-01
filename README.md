@@ -1,6 +1,6 @@
 # OpenRAID
 
-**Status: pre-release software foundation. The portable core's ODF, mapping, parity, recovery, state machine, simulator, plan/apply engine, job manager, inspector, maintenance runners, C ABI, fuzzing, and local control protocol are implemented and tested; a Unix control daemon (`openraidd`) serves the job/event control API, but there is no runnable array engine, storage service, kernel driver, or installer yet.**
+**Status: pre-release software foundation. The portable core's ODF, mapping, parity, recovery, state machine, simulator, plan/apply engine, job manager, inspector, maintenance runners, C ABI, fuzzing, and local control protocol are implemented and tested; a Unix control daemon (`openraidd`) serves the job/event control API; Phase 0 test-signed spikes exist for Windows Storport and macOS DriverKit; but there is no runnable array engine, storage service, production kernel driver, or installer yet.**
 
 OpenRAID is a proposed free, open-source software RAID system for **Linux, macOS, and Windows**. It creates and manages redundant arrays, exposes them as ordinary block volumes, lets the operating system provide the filesystem, and makes recovery and device health first-class features.
 
@@ -73,6 +73,8 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-maintenance` — certify, zero, and quick-zero runners over a block-device trait, integrated with job progress and plan/apply maintenance requests; none is described as a secure erase.
 - `crates/openraid-control` — versioned JSON control protocol types, an in-process job service, framed JSON, a typed Rust client, a Unix socket transport with peer-UID authentication, a Windows named-pipe transport with peer-user token checks, the `openraidctl` job/event CLI, and (on Unix) the `openraidd` control daemon with a bounded concurrent accept loop, deadlined connections, and private runtime-directory policy.
 - `macos/OpenRAIDIdentity` — Swift package and `openraid-identity` CLI for stable macOS member identity mapping: IOKit/Disk Arbitration disk and volume enumeration, serial/WWN/capacity/interface collection, canonical fingerprinting, conflict detection, and BSD-object-to-member resolution.
+- `drivers/windows/openraid-storport` — test-signed x64 Storport Phase 0 spike exposing one read-only 16 MiB RAM disk; built with the WDK and validated in the x64 Windows 11 VM for install, SCSI read-only behavior, unload/reinstall, and Driver Verifier.
+- `spikes/macos-software-scsi` — DriverKit software SCSI controller Phase 0 spike (64 MiB RAM-backed LUN, under evaluation on macOS 27.3+).
 - `clients/python` — generated control client stub plus its generator/schema consistency tests.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `crates/openraid-ffi` — allocation-free C ABI with versioned header, opaque handles, caller-owned buffers, Rust boundary tests, and a freestanding static-library C smoke test.
@@ -87,7 +89,7 @@ Run the core tests from the repository root with `cargo test --workspace`. The f
 - **Platforms:** Linux (Ubuntu first), macOS, and Windows, with native packaging and unprivileged desktop/CLI clients.
 - **Linux data plane:** a userspace block device through Linux's `ublk` framework (kernel 6.0 or newer, built on io_uring), avoiding a custom kernel module for the first release.
 - **macOS data plane:** a DriverKit software SCSI controller under evaluation ([ADR 0004](docs/decisions/0004-macos-driverkit-data-plane.md)); a kernel extension was the original proposal but requires kext-enabled Developer ID signing and Reduced Security on Apple Silicon.
-- **Windows data plane:** an x64 Storport virtual miniport, with an x64 test-signing and production-signing plan.
+- **Windows data plane:** an x64 Storport virtual miniport, with a test-signed Phase 0 spike validated in the x64 Windows 11 VM and a production-signing plan.
 - **Storage levels:** non-RAID single-member set, RAID 0, RAID 1, RAID 4, RAID 5, RAID 6, RAID 6+ (two dedicated parity members), and RAID 10.
 - **Core operations:** create, import/attach, eject, verify/scrub, certify disk, identify/zero disk, rebuild with pause/resume/throttle, add/remove/split members, delete, and emergency read-only inspection.
 - **Filesystems:** the operating system's native filesystem drivers. On Linux that means ext4, XFS, Btrfs, and FAT/exFAT as supported by the kernel; on macOS, APFS and HFS+; on Windows, NTFS/ReFS/exFAT. ODF metadata can be recognized across platforms, but a filesystem can only be mounted where the host OS has a compatible driver.

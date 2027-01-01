@@ -1,6 +1,6 @@
 # Windows driver signing, support, and uninstall policy
 
-**Status:** policy draft. No Windows driver, installer, or signed binary exists yet. The support matrix and procedures below are the planned v1 contract; they are validated only after the x64 Storport driver passes the VM and physical lanes. This document is the reference for issues #15 and #71.
+**Status:** policy draft with a Phase 0 test-signed spike. No production Windows driver, installer, or signed release binary exists yet. The support matrix and procedures below are the planned v1 contract; they are validated only after the x64 Storport driver passes the VM and physical lanes. This document is the reference for issues #15 and #71.
 
 ## 1. Scope
 
@@ -12,7 +12,7 @@ OpenRAID's Windows data plane is planned as an x64 Storport virtual miniport tha
 - release build and verification steps;
 - clean uninstall and support boundaries.
 
-It does not claim that any of these steps have been completed on real hardware. The Windows test-signing spike (#15) is still pending access to the x64 Windows 11 VM.
+It does not claim that any of these steps have been completed on real hardware. The Windows test-signing spike (#15) has been built and validated in a disposable x64 Windows 11 VM: a root-enumerated 16 MiB read-only RAM disk installs, serves a verified byte pattern, refuses writes, unloads and reinstalls, and runs clean under Driver Verifier. This is a Phase 0 vehicle, not a production data plane; the evidence is recorded in the [Storport spike README](../drivers/windows/openraid-storport/README.md).
 
 ## 2. Planned support matrix
 
@@ -100,7 +100,7 @@ The installer does not exist yet. The intended user-facing procedure is:
 
 ## 6. Known limitations and support boundaries
 
-- No x64 Storport driver, installer, signed binary, or Windows support matrix validation exists yet. All Windows targets are planned.
+- No production x64 Storport driver, installer, signed release binary, or production Windows support-matrix validation exists yet. A test-signed root-enumerated read-only RAM-disk spike (#15) has been validated in the x64 VM; see the [spike README](../drivers/windows/openraid-storport/README.md). All Windows production targets are planned.
 - x64 only. Windows ARM64 kernel drivers are out of scope; ARM64 VMs cover user-mode smoke tests only.
 - No boot support; no Windows Update or inbox-driver integration; the service must be running for arrays to appear.
 - Attestation signing is not production certification; do not distribute test-signed or attestation-only builds as supported releases.
@@ -113,7 +113,7 @@ The installer does not exist yet. The intended user-facing procedure is:
 
 - [ ] Windows Partner Center / Hardware Dev Center account established with an EV code-signing certificate.
 - [ ] x64 driver builds in the protected release environment from the tagged source.
-- [ ] Test-signing and Driver Verifier results recorded from the x64 Windows 11 VM (#15).
+- [x] Test-signing and Driver Verifier results recorded from the x64 Windows 11 VM (#15); see the [spike README](../drivers/windows/openraid-storport/README.md).
 - [ ] Physical x64 lane validation completed with expendable disks.
 - [ ] WHCP/HLK certification completed for production; attestation-only builds marked pre-release.
 - [ ] Signed package verified with `signtool verify /kp /pa /v`; checksums and SBOM published.

@@ -1,0 +1,51 @@
+; OpenRAID Storport test-signing spike INF.
+; Installs a root-enumerated virtual miniport that exposes one read-only
+; 16 MiB RAM disk. For development/testing only.
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=SCSIAdapter
+ClassGUID={4D36E97B-E325-11CE-BFC1-08002BE10318}
+Provider=%OpenRAID%
+DriverVer=01/01/2027,0.1.0.0
+CatalogFile=openraid.cat
+PnpLockdown=1
+
+[Manufacturer]
+%OpenRAID%=OpenRAID, NTamd64
+
+[OpenRAID.NTamd64]
+%OpenRAIDDeviceDesc%=OpenRAID_Device, root\openraid
+
+[OpenRAID_Device]
+CopyFiles=@openraid.sys
+
+[OpenRAID_Device.Services]
+AddService=openraid, %SPSVCINST_ASSOCSERVICE%, OpenRAID_Service_Install
+
+[OpenRAID_Service_Install]
+DisplayName=%OpenRAIDServiceDesc%
+ServiceType=%SERVICE_KERNEL_DRIVER%
+StartType=%SERVICE_DEMAND_START%
+ErrorControl=%SERVICE_ERROR_NORMAL%
+ServiceBinary=%12%\openraid.sys
+LoadOrderGroup=SCSI Miniport
+
+[DestinationDirs]
+DefaultDestDir=12
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+openraid.sys=1,,
+
+[Strings]
+OpenRAID="OpenRAID"
+OpenRAIDDeviceDesc="OpenRAID Read-Only RAM Disk (Test Spike)"
+OpenRAIDServiceDesc="OpenRAID Storport Test Spike"
+DiskName="OpenRAID Storport Test Spike Installation Disk"
+SPSVCINST_ASSOCSERVICE=0x00000002
+SERVICE_KERNEL_DRIVER=1
+SERVICE_DEMAND_START=3
+SERVICE_ERROR_NORMAL=1
