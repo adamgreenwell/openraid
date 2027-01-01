@@ -10,6 +10,7 @@
 | ODF on-disk format | Draft v0.1 in [`specs/odf-v1.md`](../specs/odf-v1.md) | None until the format freeze; implementations validate strictly and fail closed |
 | RAID mapping semantics | Draft v0.1 in [`specs/raid-semantics.md`](../specs/raid-semantics.md) | None until format freeze |
 | Control API | v1 job-method surface in [`specs/control-api.md`](../specs/control-api.md) | Version negotiation is implemented: same major, server minor greater than or equal to client minor; unknown fields rejected |
+| `openraidctl` | Job and event commands over control API v1 in [`docs/openraidctl.md`](openraidctl.md) | Human summary and `--json` full response; exit codes 0/2/3/4/5 are stable for the current command set |
 | Inspector output | Draft v1.0 in [`specs/inspector.md`](../specs/inspector.md) | Deterministic JSON and documented exit codes for the current schema; no cross-version guarantee yet |
 | C ABI | v1.0 in [`docs/c-abi.md`](c-abi.md) | Versioned major/minor header; no release binary yet |
 | Python control client | Generated from `crates/openraid-control/schema/control-v1.json` | Must match the schema; CI fails if the generated client is stale |

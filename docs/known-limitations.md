@@ -7,7 +7,7 @@
 - There is no OpenRAID release candidate, beta, or 1.0. No packaged binary, installer, package repository, or supported build is published.
 - There is no privileged daemon or system service, no systemd unit, no Windows service, and no macOS helper or System Extension packaging.
 - There is no `openraidctl` command, Linux desktop client, macOS app, or Windows desktop client. For the Linux desktop decision and scope, see [ADR 0003](decisions/0003-linux-desktop-toolkit.md).
-- The only command-line program built by the workspace is `openraid-inspect`.
+- The workspace builds two command-line programs: `openraid-inspect` and `openraidctl`. `openraidctl` covers only the job and event methods the control API advertises; inventory, inspection, plan/apply, and array lifecycle commands do not exist yet.
 - No signing key is configured and no signed tag, signed manifest, or signed package exists. The release procedure documents the gates in [`release-process.md`](release-process.md); package and binary reproducibility has not been verified because no packages are built.
 
 ## Platform data paths

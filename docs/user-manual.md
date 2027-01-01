@@ -22,6 +22,7 @@ git clone https://github.com/adamgreenwell/openraid.git
 cd openraid
 cargo test --workspace
 cargo build --release -p openraid-inspect
+cargo build --release -p openraid-control --bin openraidctl
 ```
 
 Useful development checks (see [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list):
@@ -35,7 +36,7 @@ python3 tools/ci/content_hygiene.py
 cargo deny check
 ```
 
-The only command-line program built by the workspace today is `openraid-inspect`. The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
+The workspace builds two command-line programs: `openraid-inspect` and `openraidctl`. The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
 
 ## 3. Platforms, filesystems, and RAID levels
 
@@ -111,7 +112,7 @@ Exit codes: `0` report produced (including unrecognized or ambiguous members); `
 
 ### Control API v1 (library / integration only)
 
-A privileged service and `openraidctl` do not exist yet. The `openraid-control` crate provides the versioned JSON protocol, capability discovery, job methods, framing, a typed Rust client, and local transports:
+A privileged service does not exist yet. The `openraid-control` crate provides the versioned JSON protocol, capability discovery, job methods, framing, a typed Rust client, local transports, and the `openraidctl` command-line client for the job and event surface. Inventory, inspection, and plan/apply commands wait for those API methods.
 
 - **Unix:** a Unix-domain socket with mode 0600 and peer-UID authentication (`UnixServer`, `UnixClient`).
 - **Windows:** a byte-mode named pipe with a protected DACL limited to the current user and a peer-user SID check (`WindowsServer`, `WindowsClient`).
@@ -131,6 +132,8 @@ Capabilities currently advertise only the job methods: `plan_apply` and `inspect
 A generated Python client stub is in [`clients/python/openraid_control.py`](../clients/python/openraid_control.py) (`UnixSocketTransport` + typed method wrappers). It can talk to a Unix socket that you or a test starts yourself; no daemon is provided. On Windows, use the Rust client or extend the generated transport. Do not expose the socket or pipe through a network proxy.
 
 The machine-readable schema is [`crates/openraid-control/schema/control-v1.json`](../crates/openraid-control/schema/control-v1.json); regenerate the Python client with `python3 tools/control/generate_client.py` after changing it. See [`specs/control-api.md`](../specs/control-api.md) for version negotiation, errors, and pending work.
+
+`openraidctl` connects to a Unix socket (`--socket <path>` or `OPENRAID_CONTROL_SOCKET`) or a Windows named pipe (`--pipe <name>` or `OPENRAID_CONTROL_PIPE`) and provides `capabilities`, `job create|get|list|start|pause|resume|cancel|fail|report-progress|available-budget`, `events`, and `completions bash|zsh|fish`. It supports `--json` output, documented exit codes (`0` success, `2` usage, `3` transport, `4` protocol, `5` API error), and `--now-ms` for deterministic scripting. It can only connect to a service you start yourself; no daemon is provided. See [`docs/openraidctl.md`](openraidctl.md) for the full command reference.
 
 ### Maintenance and verify libraries (library only)
 
