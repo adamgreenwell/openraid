@@ -1,6 +1,6 @@
 # OpenRAID control API v1: protocol and job service
 
-**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, and an in-process job service are implemented by `openraid-control`. Local socket/named-pipe transports, peer authentication, generated client stubs, and non-job methods (inventory, plan/apply, inspection) are still pending.
+**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, and a Unix-domain-socket transport with peer-UID authentication are implemented by `openraid-control`. The Windows named-pipe transport, generated client stubs, and non-job methods (inventory, plan/apply, inspection) are still pending.
 
 ## Scope
 
@@ -134,17 +134,42 @@ The service wraps `JobManager`. A daemon can restore the manager from `openraid-
 - Error messages must not include secrets or file contents. The protocol currently includes no serials, paths, or credentials.
 - `fail_job.reason` is caller-supplied text and may be surfaced to clients; transports/UI should treat it as untrusted and avoid echoing secrets.
 
+## Implemented transports and client
+
+### Framing
+
+Each message in either direction is a four-byte little-endian length followed by that many UTF-8 JSON bytes. Length zero, lengths above `MAX_FRAME_BYTES` (1 MiB), truncated frames, and non-UTF-8 payloads are protocol errors. The server closes the connection on a framing error; a client sees a transport error. The frame limit is independent of the JSON API's semantic limits.
+
+### Unix-domain socket (Linux and macOS)
+
+`UnixServer::bind(path)`:
+
+- refuses to replace a regular file, directory, or symlink at `path`;
+- replaces an existing socket file;
+- creates a mode-0600 socket;
+- defaults the allowed peer UID to the server's effective UID.
+
+`serve_one(service)` accepts one connection, checks the peer UID using `SO_PEERCRED` on Linux and `getpeereid` on macOS, and returns `PeerRejected` (closing the connection) when it does not match. An authenticated connection is served sequentially, one framed request/response at a time, until clean EOF. The server removes its socket path on drop if it is still a socket.
+
+`UnixClient::connect(path)` connects and exchanges framed JSON. `set_allowed_uid` exists for test or explicit deployment configuration; daemons should normally leave it at the current effective UID. Peer authentication is identity only; the transport does not encrypt traffic, and socket file permissions are part of the access boundary.
+
+### In-process and typed client
+
+`InProcessTransport` wraps a shared `Arc<Mutex<ControlService>>` for embedding and tests. `ControlClient<T: ClientTransport>` assigns fresh correlation ids, encodes typed `Method` values, verifies the response id matches, and returns the decoded `Response` (including server error responses). Transport/framing failures are `ClientError::Transport`; malformed or mismatched responses are `ClientError::Protocol`.
+
+The Windows named-pipe transport with peer authentication and generated client stubs for non-Rust clients remain pending.
+
 ## Pending work
 
-- Local transports with peer authentication on Linux (Unix socket with peer credentials), macOS (Unix socket with peer credentials), and Windows (named pipe with DACL/peer checks).
-- Generated client stubs for non-Rust clients; a typed Rust client wrapper.
+- Windows named-pipe transport with DACL and peer checks.
+- Generated client stubs for non-Rust clients (a typed Rust client wrapper is implemented).
 - Methods for inventory, inspection, plan/apply, confirmations, audit events, and capability-gated maintenance.
 - Framing, maximum message size, timeouts, and connection lifecycle rules for streaming events.
 - Persisted/deduplicated request ids and cancellation policy.
 
 ## Conformance evidence
 
-`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes.
+`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, authenticated request/response serving, wrong-UID rejection, and refusal to replace non-socket paths.
 
 ## Change log
 

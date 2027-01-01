@@ -15,6 +15,17 @@ pub const API_MAJOR: u16 = 1;
 pub const API_MINOR: u16 = 0;
 pub const PROTOCOL: &str = "openraid-control";
 
+mod transport;
+#[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
+mod unix;
+
+pub use transport::{
+    ClientError, ClientTransport, ControlClient, InProcessTransport, MAX_FRAME_BYTES,
+    TransportError, encode_frame, read_frame, write_frame,
+};
+#[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
+pub use unix::{ServeOutcome, UnixClient, UnixServer};
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ApiVersion {
