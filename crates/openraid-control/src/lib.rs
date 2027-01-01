@@ -29,7 +29,7 @@ pub use transport::{
     TransportError, encode_frame, read_frame, write_frame,
 };
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
-pub use unix::{UnixClient, UnixServer};
+pub use unix::{UnixClient, UnixServer, ensure_private_socket_directory};
 #[cfg(windows)]
 pub use windows::{WindowsClient, WindowsServer};
 

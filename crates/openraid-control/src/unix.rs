@@ -1,13 +1,57 @@
 //! Unix-domain-socket transport with peer UID authentication.
 
 use std::io;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
 use crate::ControlService;
 use crate::transport::{ClientTransport, ServeOutcome, TransportError, read_frame, write_frame};
+
+/// Create (if missing) or validate a private socket directory.
+///
+/// The directory must be a real directory owned by the current effective user
+/// with no group or other permission bits. A missing directory is created with
+/// mode 0700. A daemon or test server should call this (or
+/// [`UnixServer::bind_private`]) before exposing a control socket.
+pub fn ensure_private_socket_directory(directory: &Path) -> io::Result<()> {
+    let allowed_uid = unsafe { libc::geteuid() };
+    match std::fs::symlink_metadata(directory) {
+        Ok(_) => validate_private_socket_directory(directory, allowed_uid),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.mode(0o700);
+            builder.create(directory)?;
+            std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+            validate_private_socket_directory(directory, allowed_uid)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn validate_private_socket_directory(directory: &Path, allowed_uid: u32) -> io::Result<()> {
+    let metadata = std::fs::symlink_metadata(directory)?;
+    if !metadata.file_type().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket directory must be a real directory",
+        ));
+    }
+    if metadata.uid() != allowed_uid {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "socket directory must be owned by the service user",
+        ));
+    }
+    if metadata.mode() & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "socket directory must not be accessible by group or others",
+        ));
+    }
+    Ok(())
+}
 
 /// Unix-domain socket listener restricted to a single UID.
 #[derive(Debug)]
@@ -18,6 +62,22 @@ pub struct UnixServer {
 }
 
 impl UnixServer {
+    /// Bind a socket in a private (0700) directory owned by the current user.
+    ///
+    /// Creates the parent directory if it does not exist. Refuses a symlink, a
+    /// non-directory, a directory owned by another user, or a directory that is
+    /// accessible by group or others. Prefer this over [`UnixServer::bind`] for
+    /// a real service.
+    pub fn bind_private(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path = path.as_ref();
+        let directory = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        ensure_private_socket_directory(directory)?;
+        Self::bind(path)
+    }
+
     /// Bind a new socket at `path`, replacing an existing socket file if one
     /// is present. Refuses to replace a regular file, directory, or symlink.
     /// The socket is set to mode 0600.

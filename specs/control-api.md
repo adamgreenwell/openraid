@@ -1,6 +1,6 @@
 # OpenRAID control API v1: protocol and job service
 
-**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a generated Python client stub, a Unix-domain-socket transport with peer-UID authentication, and a Windows named-pipe transport with a current-user-only DACL and peer-token checks are implemented. Non-job methods (inventory, plan/apply, inspection) are still pending.
+**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a generated Python client stub, a Unix-domain-socket transport with peer-UID authentication and private socket-directory helpers, and a Windows named-pipe transport with a current-user-only DACL, first-instance protection, and peer-token checks are implemented. Non-job methods (inventory, plan/apply, inspection) are still pending.
 
 ## Scope
 
@@ -173,6 +173,8 @@ Each message in either direction is a four-byte little-endian length followed by
 - creates a mode-0600 socket;
 - defaults the allowed peer UID to the server's effective UID.
 
+`UnixServer::bind_private(path)` creates (if needed) or validates the parent directory first: it must be a real directory owned by the current effective UID with no group or other permission bits (0700). `ensure_private_socket_directory(directory)` exposes the same check for a daemon that manages its own runtime directory. A symlink, a non-directory, a directory owned by another user, or a shared directory is refused. Peer-UID authentication protects every request, but clients still trust the socket location; a service should use a private directory so another local user cannot pre-create or replace the path. Do not place the control socket in `/tmp` or another shared directory.
+
 `serve_one(service)` accepts one connection, checks the peer UID using `SO_PEERCRED` on Linux and `getpeereid` on macOS, and returns `PeerRejected` (closing the connection) when it does not match. An authenticated connection is served sequentially, one framed request/response at a time, until clean EOF. The server removes its socket path on drop if it is still a socket.
 
 `UnixClient::connect(path)` connects and exchanges framed JSON. `set_allowed_uid` exists for test or explicit deployment configuration; daemons should normally leave it at the current effective UID. Peer authentication is identity only; the transport does not encrypt traffic, and socket file permissions are part of the access boundary.
@@ -183,7 +185,7 @@ Each message in either direction is a four-byte little-endian length followed by
 
 ### Windows named pipe
 
-`WindowsServer::new(name)` validates a pipe name with no path separators. `serve_one(service)` creates a byte-mode duplex named-pipe instance with `PIPE_REJECT_REMOTE_CLIENTS` and an explicit protected DACL granting full access only to the current process user's SID (`ConvertSidToStringSidW`, `ConvertStringSecurityDescriptorToSecurityDescriptorW`, SDDL `D:P(A;;GA;;;<user-sid>)`), waits for one client, and authenticates the client by comparing the client process token's user SID with the server process token's user SID (`GetNamedPipeClientProcessId`, `OpenProcessToken`, `GetTokenInformation(TokenUser)`, `EqualSid`). A mismatched user returns `ServeOutcome::PeerRejected` with the pipe closed. `WindowsClient::connect(name)` opens the pipe and exchanges framed JSON like the Unix client.
+`WindowsServer::new(name)` validates a pipe name with no path separators. `serve_one(service)` creates a byte-mode duplex named-pipe instance with `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, and an explicit protected DACL granting full access only to the current process user's SID (`ConvertSidToStringSidW`, `ConvertStringSecurityDescriptorToSecurityDescriptorW`, SDDL `D:P(A;;GA;;;<user-sid>)`), waits for one client, and authenticates the client by comparing the client process token's user SID with the server process token's user SID (`GetNamedPipeClientProcessId`, `OpenProcessToken`, `GetTokenInformation(TokenUser)`, `EqualSid`). A mismatched user returns `ServeOutcome::PeerRejected` with the pipe closed. `WindowsClient::connect(name)` opens the pipe and exchanges framed JSON like the Unix client. The first-instance flag makes a pre-created pipe at the same name fail loudly instead of being mistaken for the service.
 
 The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercised by a `windows-latest` CI job.
 
@@ -199,14 +201,14 @@ Run `python3 tools/control/generate_client.py` after changing the schema; `--che
 
 ## Pending work
 
-- Daemon-level pipe/socket lifecycle hardening (repeated accept loop, concurrent connections, resource limits); the transport primitives restrict access to the current user.
+- Daemon-level pipe/socket lifecycle hardening (repeated accept loop, concurrent connections, resource limits, timeouts); the transport primitives restrict access to the current user and provide private-directory/first-instance helpers, but the daemon must use them.
 - Methods for inventory, inspection, plan/apply, confirmations, audit events, and capability-gated maintenance.
 - Framing, maximum message size, timeouts, and connection lifecycle rules for streaming events.
 - Persisted/deduplicated request ids and cancellation policy.
 
 ## Conformance evidence
 
-`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, invalid pipe names, and current-user SID/DACL construction. `clients/python/test_openraid_control.py` covers the generated Python client stub.
+`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event paging and cursor advance, job-quota exhaustion, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, private socket-directory creation and shared/symlinked-directory refusal, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, invalid pipe names, and current-user SID/DACL construction. `clients/python/test_openraid_control.py` covers the generated Python client stub.
 
 ## Change log
 

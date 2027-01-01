@@ -265,6 +265,63 @@ mod unix_transport {
         assert_eq!(fs::read(&path).expect("read"), b"not a socket");
         let _ = fs::remove_file(&path);
     }
+
+    #[test]
+    fn unix_private_socket_directory_is_created_with_mode_0700() {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let directory =
+            std::env::temp_dir().join(format!("openraid-private-{}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        let socket = directory.join("control.sock");
+
+        {
+            let server = UnixServer::bind_private(&socket).expect("bind private");
+            assert_eq!(server.path(), socket.as_path());
+            let directory_mode = fs::metadata(&directory)
+                .expect("directory metadata")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(directory_mode, 0o700);
+            let socket_mode = fs::metadata(&socket)
+                .expect("socket metadata")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(socket_mode, 0o600);
+        }
+        assert!(!socket.exists(), "drop removes the socket");
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn unix_private_socket_directory_refuses_shared_or_symlinked_paths() {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let shared =
+            std::env::temp_dir().join(format!("openraid-shared-{}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&shared);
+        fs::create_dir(&shared).expect("create shared dir");
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).expect("chmod shared dir");
+        let error = UnixServer::bind_private(shared.join("control.sock"))
+            .expect_err("shared directory must be refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(!shared.join("control.sock").exists());
+        let _ = fs::remove_dir_all(&shared);
+
+        let target =
+            std::env::temp_dir().join(format!("openraid-target-{}-{id}", std::process::id()));
+        let link = std::env::temp_dir().join(format!("openraid-link-{}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&target);
+        let _ = fs::remove_file(&link);
+        fs::create_dir(&target).expect("create target dir");
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o700)).expect("chmod target dir");
+        std::os::unix::fs::symlink(&target, &link).expect("symlink");
+        let error = UnixServer::bind_private(link.join("control.sock"))
+            .expect_err("symlinked directory must be refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir_all(&target);
+    }
 }
 
 #[cfg(windows)]

@@ -56,7 +56,7 @@ This document defines the assets, trust boundaries, threat actors, and review pr
 | TM-16 | Foreign metadata is silently claimed or overwritten | No auto-format; foreign signatures refused; explicit import/selection | Design and core refusal rules; platform implementation pending |
 | TM-17 | Update/notification path leaks credentials or runs untrusted code | No auto-update or email in v1; future signed update feeds and OS credential vaults | Planned for later phases |
 | TM-18 | Malicious lab firmware or a compromised test host invalidates test evidence | Dedicated disposable lanes, independent checksums, lab register, private serial records, no primary-system writes | Process and templates documented; lane setup pending |
-| TM-19 | A local endpoint is spoofed or hijacked before the service starts | Unix socket must live in a daemon-owned 0700 directory; Windows pipe uses a user-only DACL and needs a first-instance policy; peer checks authenticate the client to the server, while clients trust the endpoint location | Partial: transport primitives restrict access; daemon directory/naming rules and client endpoint trust still open (SR-03, #97) |
+| TM-19 | A local endpoint is spoofed or hijacked before the service starts | Unix `bind_private`/`ensure_private_socket_directory` require a real 0700 directory owned by the service user; Windows pipe uses a user-only DACL plus `FILE_FLAG_FIRST_PIPE_INSTANCE`; peer checks authenticate the client to the server | Partial: transport primitives implement private directory and first-instance checks; the daemon must use them and client endpoint trust still needs documentation (SR-03, #97) |
 
 ## Security review triggers
 
