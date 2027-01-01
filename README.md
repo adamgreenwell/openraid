@@ -1,0 +1,54 @@
+# OpenRAID
+
+**Status: Phase 0 project seed. There is no runnable RAID engine, kernel driver, or installer yet.**
+
+OpenRAID is a proposed free, open-source software RAID system for **Linux, macOS, and Windows**. It creates and manages redundant arrays, exposes them as ordinary block volumes, lets the operating system provide the filesystem, and makes recovery and device health first-class features.
+
+OpenRAID is an original implementation built around the OpenRAID Disk Format (ODF v1). It does not rely on or implement another product's on-disk layout, management interfaces, branding, or licensing system.
+
+## Why OpenRAID
+
+Linux, macOS, and Windows each have capable native storage primitives, but users lack a common, open, health-aware RAID management layer with one documented format. OpenRAID aims to provide that layer:
+
+- one documented on-disk format, versioned independently of the application;
+- a consistent inventory, create, import, verify, rebuild, and recovery experience across all three operating systems;
+- native data paths: `ublk` on Linux, a storage kext on macOS, and a Storport virtual miniport on Windows;
+- safe, explicit operations built around plan → review → apply;
+- no paywall, activation server, trial timer, or telemetry enabled by default.
+
+Linux already has mature native RAID tools. OpenRAID is not a wrapper around mdadm, LVM, ZFS, or Btrfs; its reason to exist is the cross-platform open format and unified management layer.
+
+## Read the plan
+
+| Document | Purpose |
+| --- | --- |
+| [OpenRAID architecture](docs/02-openraid-architecture.md) | Compatibility boundary, domain model, data path, platform adapters, and safety model |
+| [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
+| [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
+| [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
+
+## Proposed shape of OpenRAID 1.0
+
+- **Platforms:** Linux (Ubuntu first), macOS, and Windows, with native packaging and unprivileged desktop/CLI clients.
+- **Linux data plane:** a userspace block device through Linux's `ublk` framework (kernel 6.0 or newer, built on io_uring), avoiding a custom kernel module for the first release.
+- **macOS data plane:** a storage kernel extension using IOKit and IOStorageFamily, subject to a Phase 0 signing and approval feasibility check.
+- **Windows data plane:** an x64 Storport virtual miniport, with an x64 test-signing and production-signing plan.
+- **Storage levels:** non-RAID single-member set, RAID 0, RAID 1, RAID 4, RAID 5, RAID 6, RAID 6+ (two dedicated parity members), and RAID 10.
+- **Core operations:** create, import/attach, eject, verify/scrub, certify disk, identify/zero disk, rebuild with pause/resume/throttle, add/remove/split members, delete, and emergency read-only inspection.
+- **Filesystems:** the operating system's native filesystem drivers. On Linux that means ext4, XFS, Btrfs, and FAT/exFAT as supported by the kernel; on macOS, APFS and HFS+; on Windows, NTFS/ReFS/exFAT. ODF metadata can be recognized across platforms, but a filesystem can only be mounted where the host OS has a compatible driver.
+- **Control:** a versioned local control API shared by GUI, CLI, and automation. No network listener by default.
+- **New format:** OpenRAID Disk Format v1 (ODF v1) is documented and versioned independently of the application.
+
+## Work that is explicitly out of scope for the first release
+
+- Reading, writing, or converting arrays created by other products' RAID formats.
+- Booting Linux, macOS, or Windows from an OpenRAID volume.
+- Acting as a wrapper around Linux mdadm, LVM, ZFS, or Btrfs. An optional read-only import path for native Linux metadata may be considered later, but it is not the OpenRAID storage engine.
+- A from-scratch APFS or HFS+ implementation.
+- One-click kernel-extension installation without the operating system's normal signing, approval, and security flow.
+
+These are scope decisions, not statements that they are impossible. Each needs its own design and review.
+
+## Licensing
+
+Unless a file says otherwise, the project is licensed under the [Apache License 2.0](LICENSE).

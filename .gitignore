@@ -1,0 +1,28 @@
+# Build output
+build/
+dist/
+DerivedData/
+target/
+.build/
+*.o
+*.a
+*.dylib
+*.dll
+*.so
+*.sys
+*.kext/
+*.app/
+
+# Private local notes and artifacts
+private/
+*.local.md
+.env
+.env.*
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.xcuserstate
+__pycache__/
+*.pyc
