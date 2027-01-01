@@ -167,7 +167,35 @@ pub struct UnixClient {
 }
 
 impl UnixClient {
+    /// Connect to a control socket after verifying it is a socket owned by the
+    /// current effective user with no group or other permission bits.
+    ///
+    /// The peer-UID check in [`UnixServer::serve_one`] authenticates the client
+    /// to the server; this check protects the client from a socket that another
+    /// local user placed at the path in a shared directory. A socket created by
+    /// the same user is within the same trust domain.
     pub fn connect(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path = path.as_ref();
+        let metadata = std::fs::symlink_metadata(path)?;
+        if !metadata.file_type().is_socket() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "control endpoint must be a socket",
+            ));
+        }
+        let allowed_uid = unsafe { libc::geteuid() };
+        if metadata.uid() != allowed_uid {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "control endpoint must be owned by the current user",
+            ));
+        }
+        if metadata.mode() & 0o077 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "control endpoint must not be accessible by group or others",
+            ));
+        }
         let stream = UnixStream::connect(path)?;
         Ok(Self { stream })
     }

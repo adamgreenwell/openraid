@@ -322,6 +322,25 @@ mod unix_transport {
         let _ = fs::remove_file(&link);
         let _ = fs::remove_dir_all(&target);
     }
+
+    #[test]
+    fn unix_client_refuses_insecure_or_non_socket_endpoints() {
+        let path = socket_path("insecure-client");
+        let _ = fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("bind raw socket");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o666)).expect("chmod raw socket");
+        let error =
+            UnixClient::connect(&path).expect_err("world-accessible socket must be refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        drop(listener);
+        let _ = fs::remove_file(&path);
+
+        let not_socket = socket_path("regular-client");
+        fs::write(&not_socket, b"not a socket").expect("write regular file");
+        let error = UnixClient::connect(&not_socket).expect_err("regular file must be refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        let _ = fs::remove_file(&not_socket);
+    }
 }
 
 #[cfg(windows)]
