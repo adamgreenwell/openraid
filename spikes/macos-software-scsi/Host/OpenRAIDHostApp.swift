@@ -79,7 +79,7 @@ final class ExtensionInstaller: NSObject, ObservableObject, OSSystemExtensionReq
     }
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        setStatus("Approve in System Settings › Privacy & Security / Login Items & Extensions")
+        setStatus("Approve in System Settings › General › Login Items & Extensions › Driver Extensions")
     }
 
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {

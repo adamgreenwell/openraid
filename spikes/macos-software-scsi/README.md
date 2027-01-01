@@ -89,7 +89,10 @@ embedded at `Contents/Library/SystemExtensions/com.adamgreenwell.openraid.Virtua
    is also available); its current status is also written to
    `/tmp/openraid-host-status.txt` for remote diagnosis.
 2. Approve the extension in **System Settings → General → Login Items &
-   Extensions → Driver Extensions** (macOS may show a related security prompt).
+   Extensions → Extensions → Driver Extensions** (click the info button next to
+   Driver Extensions if the list is collapsed; macOS may show a related
+   security prompt). Do not look under Privacy & Security; the pane lives under
+   General.
    `systemextensionsctl list` should then show the extension as active instead
    of `[activated waiting for user]`.
 3. Confirm the extension is active with `systemextensionsctl list` and by

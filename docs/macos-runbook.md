@@ -117,7 +117,7 @@ SIP-off development testing proves the code can load; it does **not** prove the 
 ## 7. Install, approval, update, and removal
 
 1. Copy the host app to `/Applications` and launch it. The app submits an `OSSystemExtensionRequest.activationRequest` for the dext bundle ID.
-2. The system may request user approval. Approve the extension in **System Settings → General → Login Items & Extensions → Driver Extensions**. `systemextensionsctl list` shows `[activated waiting for user]` until approved and an active state afterwards.
+2. The system may request user approval. Approve the extension in **System Settings → General → Login Items & Extensions → Extensions → Driver Extensions** (click the info button next to Driver Extensions if the list is collapsed). The pane is under General, not Privacy & Security. `systemextensionsctl list` shows `[activated waiting for user]` until approved and an active state afterwards.
 3. Verify the extension is active with `systemextensionsctl list`; check Console logs and `ioreg` for dext diagnostics.
 4. **Update:** replace the app with a newer version using the same bundle IDs. The activation delegate returns `.replace` for a replacing extension. macOS may require user approval and, for some updates, a reboot.
 5. **Remove:** use the host app's deactivation request (`OSSystemExtensionRequest.deactivationRequest`) or `systemextensionsctl uninstall <TEAM_ID> <BUNDLE_ID>`. `systemextensionsctl list` should no longer show the extension. `systemextensionsctl reset` removes all system extension state and is a last-resort test-machine recovery step.

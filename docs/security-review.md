@@ -88,6 +88,30 @@ No Critical or High findings were identified in the reviewed software-only scope
 - [ ] Release artifacts are built from locked sources, signed in a protected environment, and verified before publication; tooling exists, but signing keys, protected settings, and packages do not.
 - [x] Open findings have a severity, an owner, and a tracking issue (#96, #97).
 
+## SEC-REVIEW-002: macOS DriverKit adapter design review (2027-01-01)
+
+**Scope:** design review only. The real macOS adapter does not exist yet; inputs were [ADR 0004](decisions/0004-macos-driverkit-data-plane.md) (Proposed), [`specs/macos-driverkit-adapter.md`](../specs/macos-driverkit-adapter.md), the [macOS runbook](macos-runbook.md), and the Phase 0 RAM-backed DriverKit spike under [`spikes/macos-software-scsi/`](../spikes/macos-software-scsi/README.md). This review does not replace the implementation-level review required before any macOS adapter ships.
+
+### What was reviewed
+
+- DriverKit software-controller mode (`kIOPropertySoftwareIOKey` via `UserSetHBAProperties`, `UserCopyDataBuffer` payload access) and the absence of DMA mappings;
+- the host app / DriverKit dext / storage helper / portable core split and least-privilege expectations;
+- SCSI CDB validation, 4096-byte core-block to SCSI logical-block translation, and error/sense behavior;
+- request and buffer ownership, dispatch-queue/callback contexts, cancellation, timeouts, helper disconnect, and shutdown paths;
+- activation, user approval, Developer ID signing, notarization, and the entitlement scope;
+- the user-client boundary between the dext and the helper.
+
+### Findings
+
+| ID | Severity | Finding | Disposition | Owner | Tracking |
+| --- | --- | --- | --- | --- | --- |
+| DR-01 | Low (release gate) | The user-client entitlement must name the bundle ID of the process that connects to the dext. The current distribution request names the host app (`com.adamgreenwell.openraid`), but the design places member-disk I/O in a storage helper. If the helper is a separate signed bundle, it cannot connect without being added to `com.apple.developer.driverkit.userclient-access`; otherwise the host app must own the user-client connection. | **Open** — resolve the helper/client bundle identity before distribution provisioning; update the entitlement request if needed. | Maintainer | #14, #47 |
+| DR-02 | Low | The user-client data path (copy-based vs shared memory), queue-depth caps, and helper authentication are not yet implemented or measured. An unbounded or unauthenticated transport could let a buggy or hostile client exhaust dext memory or stall SCSI completions. The design requires bounded in-flight records/queues and entitlement-scoped access. | **Open** — prototype the user-client data path and enforce fixed limits in the first adapter milestone. | Maintainer | #40 |
+| DR-03 | Low | Buffer ownership spans the dext and the helper. A response arriving after cancellation, timeout, helper disconnect, or deactivation must not release the `IOBufferMemoryDescriptor` twice or complete the same task twice. The design requires a completion-once rule, release after the completion callback, and discard of late replies. | **Open** — implement and stress-test cancellation/timeout/disconnect/deactivation paths. | Maintainer | #40 |
+| DR-04 | Low | The SCSI CDB parser is a new untrusted-input surface. It must validate CDB length/opcode, LUN, LBA range, transfer length, direction, and buffer size before any member I/O, and fail closed. The spike has a small hand-written parser but no fuzz target or property tests yet. | **Open** — add parser tests and a fuzz target before the adapter handles real arrays. | Maintainer | #40 |
+
+No Critical or High findings were identified in the design. DR-01 is a distribution/entitlement gate rather than a code vulnerability; DR-02 through DR-04 become code findings if the implementation omits the stated controls. The design appropriately keeps RAID mapping and member-device access out of the dext and requires SCSI validation on both sides of the user-client boundary.
+
 ## Next review gates
 
 - Entry to the platform-adapter phase: review the daemon/service, socket/named-pipe lifecycle, audit log, and privilege separation before any write-capable platform adapter is built.
