@@ -1,0 +1,410 @@
+[
+  {
+    "name": "nonraid-n1-s1",
+    "level": "nonraid",
+    "members": 1,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 6
+  },
+  {
+    "name": "nonraid-n1-s2",
+    "level": "nonraid",
+    "members": 1,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "nonraid-n1-s4",
+    "level": "nonraid",
+    "members": 1,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid0-n2-s1",
+    "level": "raid0",
+    "members": 2,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid0-n2-s2",
+    "level": "raid0",
+    "members": 2,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid0-n2-s4",
+    "level": "raid0",
+    "members": 2,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid0-n4-s1",
+    "level": "raid0",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid0-n4-s2",
+    "level": "raid0",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid0-n4-s4",
+    "level": "raid0",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 96
+  },
+  {
+    "name": "raid0-n5-s1",
+    "level": "raid0",
+    "members": 5,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 30
+  },
+  {
+    "name": "raid0-n5-s2",
+    "level": "raid0",
+    "members": 5,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 60
+  },
+  {
+    "name": "raid0-n5-s4",
+    "level": "raid0",
+    "members": 5,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 120
+  },
+  {
+    "name": "raid1-n2-s1",
+    "level": "raid1",
+    "members": 2,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 6
+  },
+  {
+    "name": "raid1-n2-s2",
+    "level": "raid1",
+    "members": 2,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid1-n2-s4",
+    "level": "raid1",
+    "members": 2,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid1-n4-s1",
+    "level": "raid1",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 6
+  },
+  {
+    "name": "raid1-n4-s2",
+    "level": "raid1",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid1-n4-s4",
+    "level": "raid1",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid4-n3-s1",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid4-n3-s2",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid4-n3-s4",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid4-n4-s1",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 18
+  },
+  {
+    "name": "raid4-n4-s2",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 36
+  },
+  {
+    "name": "raid4-n4-s4",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 72
+  },
+  {
+    "name": "raid5-n3-s1",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid5-n3-s2",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid5-n3-s4",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid5-n4-s1",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 18
+  },
+  {
+    "name": "raid5-n4-s2",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 36
+  },
+  {
+    "name": "raid5-n4-s4",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 72
+  },
+  {
+    "name": "raid5-n5-s1",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid5-n5-s2",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid5-n5-s4",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 96
+  },
+  {
+    "name": "raid6-n4-s1",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid6-n4-s2",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid6-n4-s4",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid6-n5-s1",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 18
+  },
+  {
+    "name": "raid6-n5-s2",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 36
+  },
+  {
+    "name": "raid6-n5-s4",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 72
+  },
+  {
+    "name": "raid6plus-n4-s1",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid6plus-n4-s2",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid6plus-n4-s4",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid6plus-n6-s1",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid6plus-n6-s2",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid6plus-n6-s4",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 96
+  },
+  {
+    "name": "raid10-n4-s1",
+    "level": "raid10",
+    "members": 4,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 12
+  },
+  {
+    "name": "raid10-n4-s2",
+    "level": "raid10",
+    "members": 4,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 24
+  },
+  {
+    "name": "raid10-n4-s4",
+    "level": "raid10",
+    "members": 4,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 48
+  },
+  {
+    "name": "raid10-n6-s1",
+    "level": "raid10",
+    "members": 6,
+    "stripe_blocks": 1,
+    "member_blocks": 6,
+    "expected_usable_blocks": 18
+  },
+  {
+    "name": "raid10-n6-s2",
+    "level": "raid10",
+    "members": 6,
+    "stripe_blocks": 2,
+    "member_blocks": 13,
+    "expected_usable_blocks": 36
+  },
+  {
+    "name": "raid10-n6-s4",
+    "level": "raid10",
+    "members": 6,
+    "stripe_blocks": 4,
+    "member_blocks": 27,
+    "expected_usable_blocks": 72
+  }
+]

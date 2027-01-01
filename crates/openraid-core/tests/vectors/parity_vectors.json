@@ -1,0 +1,374 @@
+[
+  {
+    "name": "raid4-n3-s1",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid4-n3-s2",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid4-n3-s4",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid4-n4-s1",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid4-n4-s2",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid4-n4-s4",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid5-n3-s1",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid5-n3-s2",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid5-n3-s4",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f6071",
+      "8798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6"
+    ],
+    "p": "d5fbdd3f5d7b5537d5cbcd4f4d4b35d7f5db3d5f7d5b35d7f5cb4d4f4d4bd5f7d53b5d7f5d3bd5f7d54b4d4f4dcbf5d7",
+    "q": null
+  },
+  {
+    "name": "raid5-n4-s1",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid5-n4-s2",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid5-n4-s4",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1",
+      "c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6"
+    ],
+    "p": "081522af7c4916e3b0bd4ad7e4f17e0b1825b27f4c19e6b3804ddae7f4810e1b28b5424f1ce9b68350ddeaf784111e2b",
+    "q": null
+  },
+  {
+    "name": "raid5-n5-s1",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1",
+      "0718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c8d9eafc0d1e2f3041526"
+    ],
+    "p": "202ce874103498fc00fc98341074e82c20ec68143094f81cc09c38147094282ce06c283490f4183c803c1874903428ec",
+    "q": null
+  },
+  {
+    "name": "raid5-n5-s2",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1",
+      "0718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c8d9eafc0d1e2f3041526"
+    ],
+    "p": "202ce874103498fc00fc98341074e82c20ec68143094f81cc09c38147094282ce06c283490f4183c803c1874903428ec",
+    "q": null
+  },
+  {
+    "name": "raid5-n5-s4",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1",
+      "0718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c8d9eafc0d1e2f3041526"
+    ],
+    "p": "202ce874103498fc00fc98341074e82c20ec68143094f81cc09c38147094282ce06c283490f4183c803c1874903428ec",
+    "q": null
+  },
+  {
+    "name": "raid6-n4-s1",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6-n4-s2",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6-n4-s4",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6-n5-s1",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1"
+    ],
+    "p": "2734c14e5b68f5828f5c29f6c3901d2a37c4515e6bf885925f2cf9c693602d3ac754616efb8895a22ffcc99663303dca",
+    "q": "20931e322bd828cecfdc719da4377a2190030922db15c5dedf6c86ad349a2a91001459d216f8d52e6f9bb63d99579a01"
+  },
+  {
+    "name": "raid6-n5-s2",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1"
+    ],
+    "p": "2734c14e5b68f5828f5c29f6c3901d2a37c4515e6bf885925f2cf9c693602d3ac754616efb8895a22ffcc99663303dca",
+    "q": "20931e322bd828cecfdc719da4377a2190030922db15c5dedf6c86ad349a2a91001459d216f8d52e6f9bb63d99579a01"
+  },
+  {
+    "name": "raid6-n5-s4",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "68798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff1021324354657687",
+      "9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc",
+      "d2e3f405162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f1"
+    ],
+    "p": "2734c14e5b68f5828f5c29f6c3901d2a37c4515e6bf885925f2cf9c693602d3ac754616efb8895a22ffcc99663303dca",
+    "q": "20931e322bd828cecfdc719da4377a2190030922db15c5dedf6c86ad349a2a91001459d216f8d52e6f9bb63d99579a01"
+  },
+  {
+    "name": "raid6plus-n4-s1",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6plus-n4-s2",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6plus-n4-s4",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1c2d3e4f5061728394a5b6c7d8e9fb0c1d2e3f405162738495a6b7c",
+      "92a3b4c5d6e7f8091a2b3c4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c6d7e8fa0b1"
+    ],
+    "p": "cfcdcb5577553bddffdd3b557755cbcdcfcd4b755735dbfddf3d5b755735cbcdcf4d4b5537d5fbdd3f5d7b5537d5cbcd",
+    "q": "64350a0710612ec6d1a07f8295e4566334051a176031c3d6a1708f92e5b4663304152a6730dcd3a671809fe2b5593603"
+  },
+  {
+    "name": "raid6plus-n6-s1",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 1,
+    "block_bytes": 48,
+    "data": [
+      "738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192",
+      "a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7",
+      "ddeeff102132435465768798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc",
+      "12233445566778899aabbccddeef00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2031"
+    ],
+    "p": "14f094282c60ec28349074183c803c18f49034286ce02c28947014389cc01cf894301468ec202ce874103498fc00fc98",
+    "q": "fd717a5f7cf833a5b67a1694f7be5bfe70412a6ff148b0957b2da1e4a7f3eb7340119ae241cb80982c9ad1b4ca106643"
+  },
+  {
+    "name": "raid6plus-n6-s2",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "data": [
+      "738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192",
+      "a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7",
+      "ddeeff102132435465768798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc",
+      "12233445566778899aabbccddeef00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2031"
+    ],
+    "p": "14f094282c60ec28349074183c803c18f49034286ce02c28947014389cc01cf894301468ec202ce874103498fc00fc98",
+    "q": "fd717a5f7cf833a5b67a1694f7be5bfe70412a6ff148b0957b2da1e4a7f3eb7340119ae241cb80982c9ad1b4ca106643"
+  },
+  {
+    "name": "raid6plus-n6-s4",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 4,
+    "block_bytes": 48,
+    "data": [
+      "738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d3e4f60718293a4b5c6d7e8f90a1b2c3d4e5f708192",
+      "a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7",
+      "ddeeff102132435465768798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc",
+      "12233445566778899aabbccddeef00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2031"
+    ],
+    "p": "14f094282c60ec28349074183c803c18f49034286ce02c28947014389cc01cf894301468ec202ce874103498fc00fc98",
+    "q": "fd717a5f7cf833a5b67a1694f7be5bfe70412a6ff148b0957b2da1e4a7f3eb7340119ae241cb80982c9ad1b4ca106643"
+  }
+]

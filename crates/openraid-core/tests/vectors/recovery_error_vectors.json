@@ -1,0 +1,158 @@
+[
+  {
+    "name": "raid4-n3-two-data",
+    "level": "raid4",
+    "members": 3,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": true,
+    "q_present": false,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid4-n4-two-data",
+    "level": "raid4",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": true,
+    "q_present": false,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid5-n3-two-data",
+    "level": "raid5",
+    "members": 3,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": true,
+    "q_present": false,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid5-n4-two-data",
+    "level": "raid5",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": true,
+    "q_present": false,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid5-n5-two-data",
+    "level": "raid5",
+    "members": 5,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": true,
+    "q_present": false,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6-n4-two-data-p-missing",
+    "level": "raid6",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": false,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6-n5-three-data",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1,
+      2
+    ],
+    "p_present": true,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6-n5-two-data-p-missing",
+    "level": "raid6",
+    "members": 5,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": false,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6plus-n4-two-data-p-missing",
+    "level": "raid6plus",
+    "members": 4,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": false,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6plus-n6-three-data",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1,
+      2
+    ],
+    "p_present": true,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  },
+  {
+    "name": "raid6plus-n6-two-data-p-missing",
+    "level": "raid6plus",
+    "members": 6,
+    "stripe_blocks": 2,
+    "block_bytes": 48,
+    "missing_data": [
+      0,
+      1
+    ],
+    "p_present": false,
+    "q_present": true,
+    "expected_error": "TooManyErasures"
+  }
+]

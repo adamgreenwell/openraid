@@ -1,6 +1,6 @@
 # OpenRAID
 
-**Status: Phase 0 project seed. There is no runnable RAID engine, kernel driver, or installer yet.**
+**Status: Phase 1 in progress. The portable core's mapping, parity, and recovery layer is implemented and tested; there is no runnable array engine, kernel driver, or installer yet.**
 
 OpenRAID is a proposed free, open-source software RAID system for **Linux, macOS, and Windows**. It creates and manages redundant arrays, exposes them as ordinary block volumes, lets the operating system provide the filesystem, and makes recovery and device health first-class features.
 
@@ -23,6 +23,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | Document | Purpose |
 | --- | --- |
 | [OpenRAID architecture](docs/02-openraid-architecture.md) | Compatibility boundary, domain model, data path, platform adapters, and safety model |
+| [RAID mapping and parity semantics](specs/raid-semantics.md) | Level layouts, stripe rotation, capacity rules, parity equations, and recovery rules |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
@@ -30,6 +31,14 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 ## Project tracking
 
 Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/users/adamgreenwell/projects/21) GitHub Project. The [issue backlog](https://github.com/adamgreenwell/openraid/issues) contains nine phase epics and 86 work items, each with acceptance criteria and Phase, Area, Work type, Priority, Effort, and Status fields. Project views include Backlog, Epics, and Critical Path.
+
+## Current code
+
+- `crates/openraid-core` — portable `no_std` mapping, capacity, GF(2^8) P/Q parity, and stripe recovery for every planned RAID level.
+- `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
+- `specs/raid-semantics.md` — the mapping and parity specification implemented by the core.
+
+Run the core tests from the repository root with `cargo test --workspace`.
 
 ## Proposed shape of OpenRAID 1.0
 
