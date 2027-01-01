@@ -167,6 +167,8 @@ Every candidate release should include:
 - test summary with OS versions, hardware, and known exclusions;
 - format-version and downgrade-compatibility statement.
 
+See [`release-process.md`](release-process.md) for the current SBOM/checksum tooling, build-environment record, reproducibility policy, and signed tag/manifest procedure. CI uploads `release-metadata` (CycloneDX SBOM and `SHASUMS256.txt`) and `security-test-summary` artifacts on each run; signed release tags and package publication remain blocked on a maintainer signing key and the platform build artifacts.
+
 ### Secrets and incident response
 
 - Use short-lived OIDC credentials where supported; otherwise store long-lived tokens only in the protected environment.

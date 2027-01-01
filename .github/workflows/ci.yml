@@ -38,6 +38,18 @@ jobs:
         with:
           name: security-test-summary
           path: dist/security-test-summary.md
+      - name: Release metadata checks
+        run: |
+          python3 tools/release/test_release_tools.py
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python3 tools/release/sbom.py --commit "${GITHUB_SHA}" --output dist/openraid-sbom.cdx.json
+          python3 tools/release/checksums.py --dir dist
+          python3 tools/release/checksums.py --dir dist --verify
+      - name: Upload release metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata
+          path: dist/
 
   hygiene:
     name: Content hygiene
