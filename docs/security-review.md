@@ -1,0 +1,96 @@
+# OpenRAID security review record
+
+**Review ID:** SEC-REVIEW-001
+
+**Date:** 2027-01-01 (UTC)
+
+**Reviewed commit:** `b169b08` (initial software-only scope)
+
+**Status:** initial review completed for the implemented software-only components. The platform-layer review is still pending because the privileged daemon, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
+
+## Scope
+
+In scope:
+
+- `openraid-core`: ODF encoding/decoding and copy selection, geometry mapping, parity and recovery, range plans, array state machine, read-only verification;
+- `openraid-sim`, `openraid-plan`, `openraid-jobs`, `openraid-inspect`, `openraid-maintenance`, `openraid-ffi`, and `openraid-control`;
+- the local control transports (Unix-domain sockets and Windows named pipes), the in-process job service, and the generated Python client stub;
+- CI configuration, dependency policy, content hygiene, and the SBOM/checksum/release-metadata tooling.
+
+Out of scope because the components do not exist yet:
+
+- the privileged daemon/service and its accept loop, policy, and audit surfaces;
+- the Linux ublk adapter, macOS driver and client app, and Windows Storport driver/service;
+- installers, packages, platform signing, notarization, and update/notification paths;
+- physical hardware lanes and lab infrastructure;
+- maintainer repository settings such as branch protection, tag protection, and the protected release environment.
+
+## Inputs and method
+
+Inputs: [`threat-model.md`](threat-model.md), [`SECURITY.md`](../SECURITY.md), architecture and specifications, [`04-test-plan.md`](04-test-plan.md), [`ci-release-gates.md`](ci-release-gates.md), [`release-process.md`](release-process.md), ADRs, the CI workflows, and the current source.
+
+Method:
+
+1. Walked each trust boundary and threat-register entry in [`threat-model.md`](threat-model.md) and checked the code, tests, and CI evidence for the stated control.
+2. Reviewed parsing and validation paths, plan/apply and destruction preconditions, the C ABI boundary, the inspector/redaction code, the control protocol and both local transports, job/checkpoint state, and release tooling.
+3. Ran local gates: formatting, clippy, workspace tests, FFI tests, the C ABI smoke test (including the sanitizer build), content hygiene, dependency policy, generated-client checks, release-tool tests, SBOM generation, and checksum verification.
+4. Checked CI evidence on the reviewed commit, including the Windows runner for the named-pipe path.
+5. Recorded findings by severity, owner, and tracking issue; updated register statuses where implementation had moved ahead of the previous review.
+
+## Controls reviewed
+
+| Area | What was checked | Outcome |
+| --- | --- | --- |
+| ODF parsing and copy selection | Strict decode, reserved bytes, CRC32C, length and bounds checks, generation/conflict rules | No findings; fuzz targets, mutation tests, and Miri cover the parser |
+| Mapping, parity, and recovery | Bounded geometry, over-limit errors, fail-closed recovery, independent oracle and vectors | No findings |
+| Plan/apply and safeguards | Canonical state/plan digests, confirmation TTL and binding, replay/tamper/stale rejection, protection flag, destructive preconditions, RAID 1 member-removal restrictions | No findings |
+| Jobs and checkpoints | Explicit state transitions, checksummed checkpoint decode, restore semantics, conflict handling | No findings; resource limits tracked as SR-02 |
+| C ABI | Null, alignment, size, and length validation; caller-owned buffers; no unwinding across the boundary; `forbid(unsafe_code)` core | No findings; caller pointer-validity contract is documented |
+| Inspector and support redaction | Read-only superblock access, fingerprint prefix only, path/credential/serial redaction | No findings; redaction is best-effort for free text and is not a trust boundary |
+| Control protocol | Strict request schema, unknown-field rejection, version negotiation, frame-size cap, correlation ids | No protocol bypass found; resource limits tracked as SR-02 |
+| Unix transport | Mode 0600 socket, peer-UID authentication, refusal to replace non-socket paths, cleanup | SR-03 |
+| Windows transport | Duplex byte-mode pipe, remote-client rejection, protected user-only DACL, peer-user SID check | SR-01 fixed during this review |
+| CI and supply chain | Locked dependencies, `cargo deny`, content hygiene, no secrets in pull-request jobs, SBOM and checksum artifacts | No new finding; signing, provenance, and protected-environment settings remain release gates |
+
+## Findings
+
+| ID | Severity | Finding | Disposition | Owner | Tracking |
+| --- | --- | --- | --- | --- | --- |
+| SR-01 | Low | The Windows named pipe was created with the default security descriptor, so other local users could open a connection and were rejected only after the peer-user token check. | **Fixed** in `b169b08`: the pipe now uses an explicit protected DACL granting full access only to the current process user SID (`D:P(A;;GA;;;<user-sid>)`), with the peer SID check retained as defense in depth and a Windows-only test for SID and descriptor construction. The permissive default did not bypass the peer check; this is defense in depth and removes avoidable cross-user connection attempts. | Maintainer | Fixed; validated by the `windows-latest` CI job |
+| SR-02 | Low | `ControlService` keeps all jobs and events without a quota, and `list_events` returns every event after a sequence with no bound. An authenticated local client can grow memory without limit, and a large event history can exceed the 1 MiB response frame. | **Open.** Only a client with the service user's privileges can authenticate, so this is an availability and robustness gap, not a privilege-boundary bypass. Job/event quotas and event pagination are needed before a long-running daemon ships. | Maintainer | #96 |
+| SR-03 | Low | `UnixServer::bind` replaces an existing socket at the path and applies mode 0600 after `bind`. Peer-UID authentication rejects requests from other local users, so this is not an authorization bypass, but placing the socket in a group- or world-writable directory would let another local user pre-create or remove the path. Clients also do not authenticate the server before sending requests. | **Open** for the daemon integration. The daemon must create or validate a private 0700 runtime directory and refuse shared directories. Document the endpoint trust model and add a first-instance policy for the Windows pipe. | Maintainer | #97 |
+| SR-04 | Low | The transport primitives serve one connection at a time and return `ServeOutcome::PeerRejected`. A daemon accept loop that treats rejection as fatal, or that accepts connections without limits or timeouts, could be disrupted by local connection churn. | **Open** for the daemon integration. The accept loop must continue after rejection and apply connection limits and timeouts. | Maintainer | #96 |
+
+No Critical or High findings were identified in the reviewed software-only scope. Findings are defense-in-depth, robustness, or daemon-integration hardening; none is a demonstrated bypass of authentication, plan validation, or storage-safety rules.
+
+### Observations without a finding
+
+- Malformed control requests return a parser message (including field or variant names) to the authenticated caller. No logging surface exists yet. If the daemon later logs these messages, error text should be bounded and sanitized first; this is part of #96.
+- Support-report redaction is best-effort across free text. It reduces accidental disclosure in copied diagnostics but does not replace reviewing a report before sharing it.
+- The Windows peer check resolves the client PID to a process token. A same-user process is already permitted, and a different user gaining access through PID reuse is not plausible without controlling a process in the server user's session; the explicit DACL makes that path unnecessary anyway.
+
+## Threat-register disposition
+
+[`threat-model.md`](threat-model.md) was updated alongside this review:
+
+- TM-07, TM-08, and TM-09 now reflect the implemented plan/apply safeguards, transport authentication, and control-protocol validation.
+- TM-10, TM-11, TM-12, and TM-15 now distinguish implemented software-only controls from pending platform, logging, and signing work.
+- TM-19 was added for local endpoint spoofing/hijack and is tracked with SR-03 in #97.
+
+## Initial review checklist
+
+- [x] Every implemented trust boundary has a named owner and a validation strategy; platform owners are named in the threat model and are revisited when those components land.
+- [x] Every implemented parser has a fuzz target and malformed-input regression tests (ODF decode/reseal, control inputs, control protocol).
+- [x] Every destructive operation in the plan/apply layer has identity preconditions, protection checks, and a fail-closed path.
+- [ ] Every crash/fault interleaving required by the write-intent design has a simulator test or is explicitly open; journal implementation is still pending.
+- [x] Implemented privilege boundaries use least privilege and peer identity checks; daemon lifecycle hardening is tracked in #96 and #97.
+- [x] CI and release tooling keep secrets out of pull-request jobs and repository content; no signing credential is configured.
+- [ ] Release artifacts are built from locked sources, signed in a protected environment, and verified before publication; tooling exists, but signing keys, protected settings, and packages do not.
+- [x] Open findings have a severity, an owner, and a tracking issue (#96, #97).
+
+## Next review gates
+
+- Entry to the platform-adapter phase: review the daemon/service, socket/named-pipe lifecycle, audit log, and privilege separation before any write-capable platform adapter is built.
+- Before public beta and 1.0: review drivers and installers, update/notification paths, signing infrastructure, lab evidence, and closure of all Critical/High findings.
+
+The triggers and cadence in [`threat-model.md`](threat-model.md) apply.

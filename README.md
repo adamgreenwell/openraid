@@ -43,6 +43,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Architecture decisions](docs/decisions/README.md) | Accepted and proposed cross-cutting decisions |
 | [Security policy](SECURITY.md) | Private vulnerability reporting, severity, triage, and coordinated disclosure |
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries, threat register, and review schedule |
+| [Security review record](docs/security-review.md) | Initial software-only review, findings register, and open platform-layer gates |
 | [C ABI v1.0](docs/c-abi.md) | Freestanding boundary, opaque handles, ownership, error codes, and threading contract |
 | [Lab lanes](docs/lab-lanes.md) | Lane rules, disposable-device safety, snapshot/cleanup checklist, and register template |
 | [Recovery runbooks](docs/recovery-runbooks.md) | Evidence collection and safe-first steps for failed, degraded, or ambiguous member sets |

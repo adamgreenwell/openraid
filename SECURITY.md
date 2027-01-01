@@ -108,5 +108,6 @@ Use disposable or synthetic storage. Never run a proof of concept against a disk
 ## Related documents
 
 - [Threat model](docs/threat-model.md)
+- [Security review record](docs/security-review.md)
 - [CI and release gates](docs/ci-release-gates.md)
 - [Contributing](CONTRIBUTING.md)
