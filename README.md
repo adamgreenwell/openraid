@@ -56,7 +56,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-core/src/verify.rs` — read-only scrub over a member reader, reporting mirror/parity mismatches and unverified stripes without repairing or choosing a copy.
 - `crates/openraid-plan` — deterministic plan/apply engine with SHA-256 plan and world digests, short-lived digest-bound confirmations, stale-state refusal, and an audit log.
-- `crates/openraid-jobs` — deterministic long-running job state with pause/resume/cancel, token-bucket throttling, checksummed checkpoints, restart restoration, conflict prevention, and an in-memory event stream.
+- `crates/openraid-jobs` — deterministic long-running job state with pause/resume/cancel, token-bucket throttling, checksummed checkpoints, a file-backed durable store, restart restoration, conflict prevention, and an in-memory event stream.
 - `crates/openraid-inspect` — read-only `openraid-inspect` tool and library for ODF member images; reads only superblock copies, redacts full fingerprints, and never imports or writes.
 - `crates/openraid-maintenance` — certify, zero, and quick-zero runners over a block-device trait, integrated with job progress and plan/apply maintenance requests; none is described as a secure erase.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.

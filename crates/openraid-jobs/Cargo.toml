@@ -6,5 +6,9 @@ license.workspace = true
 repository.workspace = true
 description = "Deterministic long-running job state, throttling, checkpoints, and events for OpenRAID"
 
+[features]
+default = ["std"]
+std = []
+
 [dependencies]
 openraid-core = { path = "../openraid-core", version = "0.1.0" }

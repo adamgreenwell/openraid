@@ -1,6 +1,6 @@
 # OpenRAID long-running job semantics
 
-**Status:** Draft v1.0 — implemented by `openraid-jobs` 0.1.0. Transport, authentication, durable checkpoint adapters, and actual work execution are not part of this crate. Control-API exposure is still pending.
+**Status:** Draft v1.0 — implemented by `openraid-jobs` 0.1.0, including a file-backed checkpoint store. Transport, authentication, and actual work execution are not part of this crate. Control-API exposure is still pending.
 
 ## Scope
 
@@ -71,7 +71,9 @@ CRC32C u32 over all preceding bytes
 
 `decode` validates magic, version, exact length, checksum, nonzero ids/units, completed <= total, known kind/state, valid throttle, token cap, UTF-8 reason, and that no trailing bytes remain. Any failure is `CorruptCheckpoint`.
 
-`CheckpointStore` is the persistence abstraction: `save` inserts or replaces by job id; `load_all` returns all checkpoints. `MemoryCheckpointStore` is provided for tests and simple adapters. A daemon must provide a durable store and must treat a failing save as a failure to checkpoint.
+`CheckpointStore` is the persistence abstraction: `save` inserts or replaces by job id; `load_all` returns all checkpoints. `MemoryCheckpointStore` is provided for tests and simple adapters.
+
+`FileCheckpointStore` (enabled by the default `std` feature; use `--no-default-features` for the no_std core) stores one file per job in a directory, named `job-<16-hex-id>.chk`. A save encodes the checkpoint, writes and synchronizes a temporary `.tmp` file, then renames it into place. On platforms where rename cannot replace an existing file, the old `.chk` is removed and the rename retried. Loading ignores temporary and non-`.chk` files and validates every checkpoint with `JobCheckpoint::decode`; a corrupt file fails the load and therefore the restore. Directory synchronization is not performed by the store. A daemon must treat a failing save as a failure to checkpoint.
 
 ## Restore
 
@@ -95,7 +97,7 @@ CRC32C u32 over all preceding bytes
 ## Limitations and pending work
 
 - The control API and event transport are not implemented, so job state cannot yet be exposed to remote clients or persisted to a durable event log.
-- A durable file/database `CheckpointStore` adapter is not included; only the trait and in-memory store are provided.
+- A database/key-value `CheckpointStore` adapter is not included; the trait, in-memory store, and file-backed store are provided.
 - Job execution, real scrub/rebuild/certify/zero semantics, array-lock coordination outside the manager, and support-report redaction are separate work items.
 - A crashed running job is conservatively restored as paused; adapters must reconcile any partially performed work using the operation's own intent/journal rules before resuming.
 

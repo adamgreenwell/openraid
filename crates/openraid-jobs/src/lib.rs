@@ -8,11 +8,19 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use openraid_core::crc32c;
+
+#[cfg(feature = "std")]
+mod file_store;
+
+#[cfg(feature = "std")]
+pub use file_store::FileCheckpointStore;
 
 pub type Uuid = [u8; 16];
 /// All timestamps are caller-supplied milliseconds.
