@@ -77,13 +77,19 @@ openraidctl --now-ms 2500 --socket /run/openraid/control.sock job report-progres
 openraidctl --now-ms 2600 --socket /run/openraid/control.sock job available-budget 1
 ```
 
-### `events [--after-sequence <n>]`
+### `events [--after-sequence <n>] [--limit <n>]`
 
 ```bash
 openraidctl --json --socket /run/openraid/control.sock events --after-sequence 0
+openraidctl --json --socket /run/openraid/control.sock events --after-sequence 5 --limit 50
 ```
 
-Returns events with a sequence greater than the given value (default 0).
+Returns a page of events with a sequence greater than the given value (default
+0). `--limit` requests at most that many events (default and maximum 256; larger
+values are clamped by the server, and the CLI rejects zero). The JSON result
+includes `next_after_sequence` and `has_more`; pass `next_after_sequence` as the
+next `--after-sequence` while `has_more` is true. Human output prints a
+`more events available after sequence N` line when a page is not the last one.
 
 ### `completions <bash|zsh|fish>`
 

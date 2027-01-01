@@ -37,7 +37,7 @@ Commands:
   job fail <id> --reason <text>
   job report-progress <id> --completed-units <n>
   job available-budget <id>
-  events [--after-sequence <n>]
+  events [--after-sequence <n>] [--limit <n>]
   completions <bash|zsh|fish>
 
 Exit codes:
@@ -323,12 +323,21 @@ fn parse_job(options: &Options) -> Result<Method, CliError> {
 fn parse_events(options: &Options) -> Result<Method, CliError> {
     let rest = &options.command[1..];
     let mut after_sequence = 0u64;
+    let mut limit: Option<u32> = None;
     let mut index = 0;
     while index < rest.len() {
         match rest[index].as_str() {
             "--after-sequence" => {
                 let value = take_value(rest, &mut index, "--after-sequence")?;
                 after_sequence = parse_u64(&value, "--after-sequence")?;
+            }
+            "--limit" => {
+                let value = take_value(rest, &mut index, "--limit")?;
+                let parsed = parse_u64(&value, "--limit")?;
+                if parsed == 0 || parsed > u32::MAX as u64 {
+                    return Err(CliError::usage("--limit must be between 1 and 4294967295"));
+                }
+                limit = Some(parsed as u32);
             }
             other => {
                 return Err(CliError::usage(format!(
@@ -338,7 +347,10 @@ fn parse_events(options: &Options) -> Result<Method, CliError> {
         }
         index += 1;
     }
-    Ok(Method::ListEvents { after_sequence })
+    Ok(Method::ListEvents {
+        after_sequence,
+        limit,
+    })
 }
 
 fn parse_method(options: &Options) -> Result<Method, CliError> {
@@ -447,7 +459,11 @@ fn render_human(response: &Response) {
                 println!("{}", render_job(job));
             }
         }
-        Some(ResultBody::Events { events }) => {
+        Some(ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        }) => {
             if events.is_empty() {
                 println!("no events");
             }
@@ -460,6 +476,9 @@ fn render_human(response: &Response) {
                     kind_text(&event.kind),
                     event_text(&event.event)
                 );
+            }
+            if *has_more {
+                println!("more events available after sequence {next_after_sequence}");
             }
         }
         Some(ResultBody::Budget { allowed_units }) => println!("allowed units: {allowed_units}"),

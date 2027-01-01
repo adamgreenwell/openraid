@@ -29,6 +29,20 @@ pub type TimestampMs = u64;
 const CHECKPOINT_MAGIC: [u8; 8] = *b"ORJOB1\0\0";
 const CHECKPOINT_VERSION: u8 = 1;
 
+/// Maximum number of jobs retained by one [`JobManager`].
+///
+/// The manager has no job-deletion operation, so this is a hard quota. A
+/// `create_job` call beyond the quota fails with [`JobError::JobLimitReached`]
+/// rather than growing memory without bound.
+pub const MAX_JOBS: usize = 1024;
+
+/// Maximum number of job events retained in memory.
+///
+/// Events beyond this window are discarded oldest-first; sequence numbers keep
+/// increasing so a reader can detect a gap. Consumers should page through
+/// events instead of expecting the full history.
+pub const MAX_EVENT_HISTORY: usize = 4096;
+
 /// Identifier of one job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct JobId(pub u64);
@@ -131,6 +145,7 @@ pub enum JobError {
     CheckpointError,
     CorruptCheckpoint,
     ConflictingCheckpoints { array_uuid: Uuid },
+    JobLimitReached,
     IdOverflow,
 }
 
@@ -521,6 +536,10 @@ impl JobManager {
             kind,
             event,
         });
+        if self.events.len() > MAX_EVENT_HISTORY {
+            let excess = self.events.len() - MAX_EVENT_HISTORY;
+            self.events.drain(..excess);
+        }
     }
 
     fn active_for_array(&self, array_uuid: Uuid) -> Option<JobId> {
@@ -554,6 +573,9 @@ impl JobManager {
         }
         if let Some(existing) = self.active_for_array(spec.array_uuid) {
             return Err(JobError::ConflictingJob { existing });
+        }
+        if self.jobs.len() >= MAX_JOBS {
+            return Err(JobError::JobLimitReached);
         }
         let id = JobId(self.next_job_id);
         self.next_job_id = self

@@ -207,9 +207,15 @@ fn job_lifecycle_runs_through_the_json_protocol() {
         serde_json::json!({"type": "list_events", "after_sequence": 3}),
     );
     match events.result.expect("events") {
-        ResultBody::Events { events } => {
+        ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        } => {
             assert!(!events.is_empty());
             assert!(events.iter().all(|event| event.sequence > 3));
+            assert!(!has_more);
+            assert_eq!(next_after_sequence, events.last().expect("event").sequence);
             assert!(events.iter().any(|event| matches!(
                 event.event,
                 EventKindView::Progress {
@@ -390,4 +396,148 @@ fn job_errors_map_to_stable_control_error_codes() {
         }),
     );
     assert_eq!(error_code(&bad_throttle), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn event_pagination_is_bounded_and_advances_the_cursor() {
+    let mut service = ControlService::new();
+    let created = call(
+        &mut service,
+        1,
+        serde_json::json!({
+            "type": "create_job",
+            "array_uuid": ARRAY_A,
+            "kind": "scrub",
+            "total_units": 10,
+            "now_ms": 0
+        }),
+    );
+    assert_eq!(job(&created).id, 1);
+    call(
+        &mut service,
+        2,
+        serde_json::json!({"type": "start_job", "job": 1, "now_ms": 1}),
+    );
+    call(
+        &mut service,
+        3,
+        serde_json::json!({"type": "report_progress", "job": 1, "completed_units": 4, "now_ms": 2}),
+    );
+    // Events are Created(1), Started(2), Progress(3).
+    let first = call(
+        &mut service,
+        4,
+        serde_json::json!({"type": "list_events", "after_sequence": 0, "limit": 1}),
+    );
+    let (first_events, first_next, first_more) = match first.result.expect("page") {
+        ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        } => (events, next_after_sequence, has_more),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(first_events.len(), 1);
+    assert_eq!(first_events[0].sequence, 1);
+    assert_eq!(first_next, 1);
+    assert!(first_more);
+
+    let second = call(
+        &mut service,
+        5,
+        serde_json::json!({"type": "list_events", "after_sequence": first_next, "limit": 1}),
+    );
+    let (second_events, second_next, second_more) = match second.result.expect("page") {
+        ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        } => (events, next_after_sequence, has_more),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(second_events.len(), 1);
+    assert_eq!(second_events[0].sequence, 2);
+    assert_eq!(second_next, 2);
+    assert!(second_more);
+
+    let last = call(
+        &mut service,
+        6,
+        serde_json::json!({"type": "list_events", "after_sequence": second_next, "limit": 10}),
+    );
+    match last.result.expect("page") {
+        ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        } => {
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].sequence, 3);
+            assert_eq!(next_after_sequence, 3);
+            assert!(!has_more);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+
+    let empty = call(
+        &mut service,
+        7,
+        serde_json::json!({"type": "list_events", "after_sequence": 3, "limit": 10}),
+    );
+    match empty.result.expect("page") {
+        ResultBody::Events {
+            events,
+            next_after_sequence,
+            has_more,
+        } => {
+            assert!(events.is_empty());
+            assert_eq!(next_after_sequence, 3);
+            assert!(!has_more);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+
+    let zero = call(
+        &mut service,
+        8,
+        serde_json::json!({"type": "list_events", "after_sequence": 0, "limit": 0}),
+    );
+    assert_eq!(error_code(&zero), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn job_quota_returns_resource_exhausted() {
+    let mut service = ControlService::new();
+    for index in 1..=openraid_jobs::MAX_JOBS {
+        let uuid = format!("{index:032x}");
+        let response = call(
+            &mut service,
+            index as u64,
+            serde_json::json!({
+                "type": "create_job",
+                "array_uuid": uuid,
+                "kind": "scrub",
+                "total_units": 1,
+                "now_ms": 0
+            }),
+        );
+        assert!(
+            response.ok,
+            "create_job failed at {index}: {:?}",
+            response.error
+        );
+    }
+    let overflow = call(
+        &mut service,
+        (openraid_jobs::MAX_JOBS + 1) as u64,
+        serde_json::json!({
+            "type": "create_job",
+            "array_uuid": format!("{:032x}", openraid_jobs::MAX_JOBS + 1),
+            "kind": "scrub",
+            "total_units": 1,
+            "now_ms": 0
+        }),
+    );
+    assert_eq!(error_code(&overflow), ErrorCode::ResourceExhausted);
+    assert!(overflow.error.expect("error").message.contains("job limit"));
 }

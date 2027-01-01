@@ -7,7 +7,7 @@ PROTOCOL = "openraid-control"
 API_MAJOR = 1
 API_MINOR = 0
 JOB_KINDS = ['scrub', 'rebuild', 'certify', 'zero', 'quick_zero']
-ERROR_CODES = ['invalid_request', 'unsupported_version', 'invalid_argument', 'not_found', 'conflict', 'invalid_state', 'throttle_exceeded', 'unsupported', 'internal']
+ERROR_CODES = ['invalid_request', 'unsupported_version', 'invalid_argument', 'not_found', 'conflict', 'invalid_state', 'throttle_exceeded', 'resource_exhausted', 'unsupported', 'internal']
 MAX_FRAME_BYTES = 1024 * 1024
 
 
@@ -119,8 +119,8 @@ class Client:
     def available_budget(self, *, job: int, now_ms: int):
         return self.call("available_budget", job=job, now_ms=now_ms)
 
-    def list_events(self, *, after_sequence: int):
-        return self.call("list_events", after_sequence=after_sequence)
+    def list_events(self, *, after_sequence: int, limit: int | None = None):
+        return self.call("list_events", after_sequence=after_sequence, limit=limit)
 
 
 __all__ = [

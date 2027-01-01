@@ -11,6 +11,7 @@
     "conflict",
     "invalid_state",
     "throttle_exceeded",
+    "resource_exhausted",
     "unsupported",
     "internal"
   ],
@@ -94,7 +95,10 @@
     {
       "name": "list_events",
       "result": "Events",
-      "fields": [{"name": "after_sequence", "type": "int"}]
+      "fields": [
+        {"name": "after_sequence", "type": "int"},
+        {"name": "limit", "type": "int | None", "optional": true}
+      ]
     }
   ]
 }

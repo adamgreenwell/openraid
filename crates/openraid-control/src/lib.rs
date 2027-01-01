@@ -15,6 +15,9 @@ pub const API_MAJOR: u16 = 1;
 pub const API_MINOR: u16 = 0;
 pub const PROTOCOL: &str = "openraid-control";
 
+/// Maximum number of events returned by one `list_events` request.
+pub const MAX_EVENT_PAGE: usize = 256;
+
 mod transport;
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
 mod unix;
@@ -99,6 +102,7 @@ pub enum Method {
     },
     ListEvents {
         after_sequence: u64,
+        limit: Option<u32>,
     },
 }
 
@@ -137,11 +141,23 @@ impl Response {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ResultBody {
-    Capabilities { capabilities: Capabilities },
-    Job { job: JobView },
-    Jobs { jobs: Vec<JobView> },
-    Events { events: Vec<EventView> },
-    Budget { allowed_units: u64 },
+    Capabilities {
+        capabilities: Capabilities,
+    },
+    Job {
+        job: JobView,
+    },
+    Jobs {
+        jobs: Vec<JobView>,
+    },
+    Events {
+        events: Vec<EventView>,
+        next_after_sequence: u64,
+        has_more: bool,
+    },
+    Budget {
+        allowed_units: u64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -336,6 +352,7 @@ pub enum ErrorCode {
     Conflict,
     InvalidState,
     ThrottleExceeded,
+    ResourceExhausted,
     Unsupported,
     Internal,
 }
@@ -403,6 +420,10 @@ impl ControlError {
             JobError::ConflictingCheckpoints { .. } => (
                 ErrorCode::Conflict,
                 "checkpoint set contains conflicting active jobs".to_string(),
+            ),
+            JobError::JobLimitReached => (
+                ErrorCode::ResourceExhausted,
+                format!("job limit reached (maximum {})", openraid_jobs::MAX_JOBS),
             ),
             JobError::IdOverflow => (ErrorCode::Internal, "job id space exhausted".to_string()),
         };
@@ -649,13 +670,39 @@ impl ControlService {
                     .map_err(ControlError::from_job)?;
                 Ok(ResultBody::Budget { allowed_units })
             }
-            Method::ListEvents { after_sequence } => Ok(ResultBody::Events {
-                events: self
-                    .jobs
-                    .events_since(*after_sequence)
-                    .map(EventView::from_event)
-                    .collect(),
-            }),
+            Method::ListEvents {
+                after_sequence,
+                limit,
+            } => {
+                let limit = match limit {
+                    None => MAX_EVENT_PAGE,
+                    Some(0) => {
+                        return Err(ControlError::new(
+                            ErrorCode::InvalidArgument,
+                            "limit must be between 1 and 256".to_string(),
+                        ));
+                    }
+                    Some(requested) => (*requested as usize).min(MAX_EVENT_PAGE),
+                };
+                let mut events = Vec::with_capacity(limit);
+                let mut has_more = false;
+                for event in self.jobs.events_since(*after_sequence) {
+                    if events.len() == limit {
+                        has_more = true;
+                        break;
+                    }
+                    events.push(event);
+                }
+                let next_after_sequence = events
+                    .last()
+                    .map(|event| event.sequence)
+                    .unwrap_or(*after_sequence);
+                Ok(ResultBody::Events {
+                    events: events.into_iter().map(EventView::from_event).collect(),
+                    next_after_sequence,
+                    has_more,
+                })
+            }
         }
     }
 }

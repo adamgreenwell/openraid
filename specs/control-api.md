@@ -77,7 +77,7 @@ All timestamps are caller-supplied milliseconds; the protocol does not read a cl
 | `fail_job` | `job`, `reason`, `now_ms` | `Job` |
 | `report_progress` | `job`, `completed_units`, `now_ms` | `Job` |
 | `available_budget` | `job`, `now_ms` | `Budget` |
-| `list_events` | `after_sequence` | `Events` with events whose sequence is greater |
+| `list_events` | `after_sequence`, `limit` (optional) | `Events` page with events whose sequence is greater; `limit` is clamped to 1..=256 (default 256) |
 
 `array_uuid` is the 16-byte UUID encoded as 32 lowercase or uppercase hex characters; responses use lowercase hex. Job ids are unsigned integers starting at 1.
 
@@ -102,7 +102,20 @@ All timestamps are caller-supplied milliseconds; the protocol does not read a cl
 
 `state` is an internally tagged value: `{"state":"queued"}`, `{"state":"running"}`, `{"state":"paused"}`, `{"state":"cancelled"}`, `{"state":"completed"}`, or `{"state":"failed","reason":"..."}`.
 
+`Events` result:
+
+```json
+{
+  "type": "events",
+  "events": [],
+  "next_after_sequence": 12,
+  "has_more": false
+}
+```
+
 `Event` entries carry `sequence`, `timestamp_ms`, `job_id`, `array_uuid`, `kind`, and an internally tagged `event`: `created`, `started`, `progress {completed_units, total_units}`, `paused`, `resumed`, `cancelled`, `completed`, `failed {reason}`, or `restored {paused}`.
+
+`next_after_sequence` is the sequence of the last event in the page, or the request's `after_sequence` when the page is empty. `has_more` is true when additional events exist after the page. Clients page by passing `next_after_sequence` as the next `after_sequence` until `has_more` is false.
 
 `Budget` contains `allowed_units` from the job manager's token bucket.
 
@@ -117,10 +130,21 @@ All timestamps are caller-supplied milliseconds; the protocol does not read a cl
 | `conflict` | Another active job exists for the array, or conflicting checkpoint set |
 | `invalid_state` | Operation is not allowed in the job's current state |
 | `throttle_exceeded` | Progress exceeded the job's current token budget |
+| `resource_exhausted` | A service quota was reached, such as the job limit |
 | `unsupported` | Reserved for methods not supported by this server |
 | `internal` | Checkpoint corruption/failure or exhausted id space |
 
 Job errors from `openraid-jobs` map to these codes; messages are diagnostic text and not a stable interface. Clients should branch on `code`.
+
+## Quotas and event retention
+
+The in-memory service enforces bounded resource use:
+
+- A `JobManager` retains at most **1024 jobs**. `create_job` beyond the quota returns `resource_exhausted`. The manager has no job-deletion operation yet, so terminal jobs count toward the quota; a daemon that runs long enough to reach it must be restarted or gain a retention policy in a future revision.
+- At most **4096 events** are retained in memory. When the window is full, the oldest event is discarded first. Sequence numbers continue to increase monotonically; a gap between the requested `after_sequence` + 1 and the first returned event means older events were trimmed and are no longer available.
+- `list_events` returns at most **256 events** per request and `list_jobs` returns at most the job quota. Both stay well below the 1 MiB frame limit, so an event-heavy service cannot produce an unrepresentable response.
+
+These quotas protect the in-process service; a daemon must still add connection limits, request timeouts, and bounded queues at the transport layer (see the pending work in the [security review](../docs/security-review.md) and issue #96).
 
 ## Persistence and restart
 

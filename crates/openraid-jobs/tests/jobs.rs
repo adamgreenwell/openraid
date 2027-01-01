@@ -492,3 +492,69 @@ fn restore_rejects_conflicting_and_malformed_checkpoints() {
         Err(JobError::CheckpointError)
     );
 }
+
+#[test]
+fn job_quota_is_enforced() {
+    let mut manager = JobManager::new();
+    for index in 1..=openraid_jobs::MAX_JOBS as u64 {
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&index.to_be_bytes());
+        bytes[8..].copy_from_slice(&index.to_be_bytes());
+        manager
+            .create_job(
+                JobSpec {
+                    array_uuid: bytes,
+                    kind: JobKind::Scrub,
+                    total_units: 1,
+                    throttle: None,
+                },
+                0,
+            )
+            .expect("create within quota");
+    }
+    assert_eq!(manager.jobs().len(), openraid_jobs::MAX_JOBS);
+
+    let overflow = openraid_jobs::MAX_JOBS as u64 + 1;
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&overflow.to_be_bytes());
+    bytes[8..].copy_from_slice(&overflow.to_be_bytes());
+    assert_eq!(
+        manager.create_job(
+            JobSpec {
+                array_uuid: bytes,
+                kind: JobKind::Scrub,
+                total_units: 1,
+                throttle: None,
+            },
+            0,
+        ),
+        Err(JobError::JobLimitReached)
+    );
+    assert_eq!(manager.jobs().len(), openraid_jobs::MAX_JOBS);
+}
+
+#[test]
+fn event_history_is_bounded_and_sequence_numbers_remain_monotonic() {
+    let mut manager = JobManager::new();
+    let id = manager
+        .create_job(spec(1, JobKind::Scrub, 5000), 0)
+        .expect("create");
+    manager.start_job(id, 1).expect("start");
+    for completed in 1..=5000u64 {
+        manager
+            .report_progress(id, completed, completed + 1)
+            .expect("progress");
+    }
+
+    let events = manager.events();
+    assert_eq!(events.len(), openraid_jobs::MAX_EVENT_HISTORY);
+    let total_events = 2 + 5000 + 1; // Created, Started, progress events, Completed
+    let first_expected = total_events - openraid_jobs::MAX_EVENT_HISTORY as u64 + 1;
+    assert_eq!(events.first().expect("first").sequence, first_expected);
+    assert_eq!(events.last().expect("last").sequence, total_events);
+    assert_eq!(
+        manager.events_since(0).count(),
+        openraid_jobs::MAX_EVENT_HISTORY
+    );
+    assert_eq!(manager.events_since(total_events).count(), 0);
+}

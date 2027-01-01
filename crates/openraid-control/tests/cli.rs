@@ -155,14 +155,15 @@ fn job_and_event_lifecycle_commands_round_trip() {
     assert_eq!(listed["result"]["type"], "jobs");
     assert_eq!(listed["result"]["jobs"].as_array().expect("jobs").len(), 1);
 
-    let events = run_json(&path, &["events", "--after-sequence", "0"]);
+    let events = run_json(&path, &["events", "--after-sequence", "0", "--limit", "1"]);
     assert_eq!(events["ok"], true);
     assert_eq!(events["result"]["type"], "events");
-    assert!(
-        !events["result"]["events"]
-            .as_array()
-            .expect("events")
-            .is_empty()
+    let event_page = events["result"]["events"].as_array().expect("events");
+    assert_eq!(event_page.len(), 1);
+    assert_eq!(events["result"]["has_more"], true);
+    assert_eq!(
+        events["result"]["next_after_sequence"],
+        event_page[0]["sequence"]
     );
 
     let paused = run_json(&path, &["--now-ms", "4", "job", "pause", "1"]);
