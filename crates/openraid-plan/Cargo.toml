@@ -1,0 +1,10 @@
+[package]
+name = "openraid-plan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic plan/apply, confirmation, stale-state, and audit engine for OpenRAID"
+
+[dependencies]
+openraid-core = { path = "../openraid-core", version = "0.1.0" }

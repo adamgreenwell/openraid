@@ -1,0 +1,119 @@
+# OpenRAID plan, confirmation, and apply semantics
+
+**Status:** Draft v1.0 — implemented by `openraid-plan` 0.1.0 for in-memory world state. It does not perform device I/O or define the control transport.
+
+## Purpose
+
+Every destructive or state-changing OpenRAID operation follows **plan -> review -> apply**. A plan is a deterministic, reviewable description of one mutation: which members are involved, their observed identity and state, the affected block ranges, warnings, and a digest. A confirmation binds the user's approval to that digest for a short time. Apply revalidates the plan against current state, rejects stale or tampered input, updates the modeled world, and records an audit entry.
+
+The engine is pure and deterministic. Time is supplied by the caller as seconds so tests and adapters can reason about expiry without wall-clock dependence. Platform adapters execute approved operations against storage and persist the audit log; see [`docs/c-abi.md`](../docs/c-abi.md) for the current C boundary.
+
+## World snapshot
+
+`WorldSnapshot` contains:
+
+- `arrays`: existing arrays, each with `array_uuid`, `Geometry`, `ArrayPhase`, `degraded_writes_enabled`, a metadata `generation`, and `members` in physical member order;
+- `unassigned_members`: observed members not currently belonging to an array;
+- `revision`: a monotonic counter incremented by every applied mutation.
+
+Each member snapshot records `member_uuid`, `device_fingerprint`, `member_blocks` (total ODF member blocks), `state` (`InSync`, `Rebuilding`, `Missing`, `Quarantined`, or `Stale`), and `generation`.
+
+### State digest
+
+`WorldSnapshot::digest()` is SHA-256 over a canonical encoding with domain separator `OPENRAID-STATE`, version byte `1`, revision, arrays sorted by `array_uuid` (members kept in physical order), and unassigned members sorted by `(member_uuid, device_fingerprint)`. Array order and unassigned-member order are therefore not significant, while member order within an array is significant because it affects mapping.
+
+The revision is included so that an operation that does not change modeled structure or flags, such as erasing data blocks, still invalidates old plans after it is applied.
+
+## Operations
+
+Supported plan requests in v1:
+
+| Request | Preconditions | Affected ranges | Warnings |
+| --- | --- | --- | --- |
+| `CreateArray { array_uuid, geometry, members }` | Non-zero array UUID not already present; member count equals `geometry.members()`; identities are non-zero and unique by UUID and fingerprint; every member is unassigned with state `InSync`; all member capacities are equal and at least 64 blocks with enough data area for one stripe unit | Two metadata ranges per member: blocks `0..16` and `N-16..N` (absolute member blocks) | `MetadataOnlyOperation`; `NoRedundancy` for non-RAID and RAID 0 |
+| `DeleteArray { array_uuid }` | Array exists and its member count matches its geometry | Metadata ranges for members in state `InSync` only | `ArrayMetadataWillBeCleared`; `UnavailableMembersNotModified { count }` if any member is not in sync |
+| `EraseVolume { array_uuid }` | Array exists, phase is `Clean`, and every member is `InSync`; member capacities are equal | One `DataArea` range per member: blocks `16..N-16` (absolute member blocks) | `DataAreaWillBeErased { blocks_per_member }` |
+| `SetDegradedWrites { array_uuid, enabled }` | Array exists. Enabling requires phase `Degraded` or `Rebuilding` and the override currently off. Disabling requires the override currently on. | None | When enabling: `ExplicitDegradedWrites` and `DegradedArray`; none when disabling |
+
+Plans include an observation for every involved member: identity, state, observed generation, and capacity. `capacity_blocks` is the logical usable capacity for `CreateArray` and `None` for other operations.
+
+Adding or removing a member, scheduling jobs, and formatting a filesystem are not part of this v1 operation set. They will be separate requests with their own precondition analysis and affected-range rules.
+
+Affected ranges use **absolute member-block coordinates** for this engine, matching ODF metadata and data-area boundaries. This is distinct from the data-area-relative mapping coordinates in [`raid-semantics.md`](raid-semantics.md).
+
+## Plan digest and confirmation
+
+`Plan::digest` is SHA-256 over a canonical encoding with domain separator `OPENRAID-PLAN`, version byte `1`, the operation fields, optional capacity, observations, affected ranges, warnings, and `state_digest`. `Plan::computed_digest()` recomputes it from current fields. The digest binds the entire reviewed plan, including the observed state snapshot.
+
+`Plan::confirm(now, ttl_seconds)`:
+
+- rejects `ttl_seconds == 0` or greater than `MAX_CONFIRMATION_TTL_SECONDS` (300 seconds) as `InvalidConfirmationLifetime`;
+- rejects arithmetic overflow;
+- returns `Confirmation { plan_digest, issued_at: now, expires_at: now + ttl_seconds }`.
+
+The caller reviews the plan before calling `confirm`; the confirmation object contains only the digest and time bounds. It does not carry the plan itself.
+
+## Apply
+
+`apply_plan(plan, confirmation, world, now, actor, audit)` validates in this order:
+
+1. `plan.digest == plan.computed_digest()`; otherwise `PlanTampered`.
+2. `confirmation.plan_digest == plan.digest`; otherwise `ConfirmationDigestMismatch`.
+3. Confirmation lifetime is positive and at most 300 seconds; otherwise `InvalidConfirmation`.
+4. `now >= issued_at`; otherwise `ConfirmationNotYetValid`.
+5. `now <= expires_at`; otherwise `ConfirmationExpired`.
+6. Current `world.digest() == plan.state_digest`; otherwise `StaleState`.
+7. The plan is regenerated from current world and its operation; any difference yields `PlanMismatch`. This catches forged plans whose digest and confirmation were both recomputed.
+8. The mutation is applied to a clone of the world. On success, the revision is incremented, the world is replaced atomically, and one audit entry is appended.
+
+Nothing is mutated on any failure. The expiry instant itself is valid. A plan/confirmation pair cannot be applied twice: after the first apply, the revision and therefore the world digest change, so replay is `StaleState`.
+
+### Applying operations to the model
+
+- **CreateArray:** unassigned member snapshots are removed from `unassigned_members`, reset to `InSync` with generation `1`, and placed in the new array in request order. The new array is `Clean`, generation `1`, with degraded writes disabled. Arrays are kept sorted by `array_uuid`.
+- **DeleteArray:** the array is removed and its member snapshots move to `unassigned_members` with their states preserved, sorted by `(member_uuid, device_fingerprint)`.
+- **EraseVolume:** data content is not modeled; the world structure is unchanged apart from the revision bump.
+- **SetDegradedWrites:** the array's flag is set to the requested value.
+
+## Audit log
+
+`AuditLog` stores an append-only sequence of `AuditEntry` values. Each entry records:
+
+- monotonic `sequence`, starting at 1;
+- caller-supplied `timestamp` and `actor`;
+- `plan_digest` and the resolved `operation`;
+- `state_digest_before` and `state_digest_after`.
+
+Every successful apply appends exactly one entry. The in-memory engine cannot prevent a daemon from losing the log on crash; the platform adapter must persist or forward entries to a durable audit sink before or with execution. Rejected apply attempts are not mutations and are not appended in v1; a daemon may log them separately.
+
+## Error codes
+
+`PlanError`: `EmptyArrayUuid`, `InvalidMemberIdentity`, `DuplicateMemberIdentity`, `ArrayAlreadyExists`, `ArrayNotFound`, `MemberNotAvailable`, `MemberCapacityTooSmall`, `UnequalMemberCapacity`, `GeometryMemberMismatch`, `Geometry(GeometryError)`, `InvalidArrayState`, `ArithmeticOverflow`, `InvalidConfirmationLifetime`.
+
+`ApplyError`: `PlanTampered`, `ConfirmationDigestMismatch`, `ConfirmationNotYetValid`, `ConfirmationExpired`, `InvalidConfirmation`, `StaleState`, `PlanError(PlanError)`, `PlanMismatch`, `AuditOverflow`.
+
+## Security and safety properties
+
+- Review and confirmation bind to the exact plan content and observed state, not just an operation name.
+- A changed array, member state, generation, or revision makes an old plan stale.
+- Tampering with a plan after confirmation fails digest verification; forging a plan with a recomputed digest still fails regeneration from current state.
+- Confirmations are short-lived and single-use in practice because every apply bumps the revision.
+- The audit entry ties actor and timestamp to plan digest and the before/after state digests.
+- The engine never claims that a plan was executed on storage; that is the adapter's responsibility.
+
+## Limitations and future work
+
+- No device I/O, control transport, authentication, or authorization is defined here. The control API must authenticate the actor and authorize the request.
+- `WorldSnapshot` is modeled state, not a substitute for validating actual superblocks and member identities at execution time. Adapters must re-verify hardware identity and capacity before writing and must abort on any mismatch.
+- Add/remove member, job scheduling, filesystem formatting, and rebuild are separate operations.
+- Audit persistence, plan storage, and signed audit chains are daemon concerns.
+
+## Conformance evidence
+
+`crates/openraid-plan/tests/plan_apply.rs` covers plan content, metadata and data ranges, capacities, warnings, confirmation TTL/expiry/binding, tampered and forged plans, stale state, replay rejection, create/delete/erase/degraded-write validation and apply, audit sequencing, and canonical world-digest behavior. SHA-256 known vectors are tested in `crates/openraid-plan/src/sha256.rs`.
+
+## Change log
+
+| Version | Change |
+| --- | --- |
+| v1.0 | Initial plan/apply, confirmation, and audit semantics |

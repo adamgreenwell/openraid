@@ -1,0 +1,664 @@
+use openraid_core::{ArrayPhase, Geometry, MemberState, RaidLevel};
+use openraid_plan::{
+    AffectedArea, ApplyError, AuditLog, Confirmation, MemberIdentity, MemberSnapshot, Plan,
+    PlanError, PlanRequest, PlanWarning, WorldSnapshot, apply_plan,
+};
+
+fn uuid(value: u8) -> [u8; 16] {
+    let mut bytes = [0u8; 16];
+    bytes[0] = value;
+    bytes[15] = value;
+    bytes
+}
+
+fn fingerprint(value: u8) -> [u8; 32] {
+    let mut bytes = [0u8; 32];
+    bytes[0] = value;
+    bytes[31] = value;
+    bytes
+}
+
+fn identity(value: u8) -> MemberIdentity {
+    MemberIdentity::new(uuid(value), fingerprint(value))
+}
+
+fn member(value: u8, member_blocks: u64, state: MemberState) -> MemberSnapshot {
+    MemberSnapshot {
+        member_uuid: uuid(value),
+        device_fingerprint: fingerprint(value),
+        member_blocks,
+        state,
+        generation: 0,
+    }
+}
+
+fn geometry() -> Geometry {
+    Geometry::new(RaidLevel::Raid5, 4, 2).expect("geometry")
+}
+
+fn world_with_unassigned() -> WorldSnapshot {
+    WorldSnapshot {
+        arrays: Vec::new(),
+        unassigned_members: (1..=4)
+            .map(|value| member(value, 1024, MemberState::InSync))
+            .collect(),
+        revision: 0,
+    }
+}
+
+fn create_request() -> PlanRequest {
+    PlanRequest::CreateArray {
+        array_uuid: uuid(100),
+        geometry: geometry(),
+        members: (1..=4).map(identity).collect(),
+    }
+}
+
+fn created_world() -> WorldSnapshot {
+    let mut world = world_with_unassigned();
+    let plan = Plan::generate(&create_request(), &world).expect("create plan");
+    let confirmation = plan.confirm(0, 60).expect("confirmation");
+    apply_plan(
+        &plan,
+        &confirmation,
+        &mut world,
+        0,
+        "setup",
+        &mut AuditLog::new(),
+    )
+    .expect("apply create");
+    world
+}
+
+#[test]
+fn create_plan_contains_identity_state_ranges_warnings_and_digest() {
+    let world = world_with_unassigned();
+    let plan = Plan::generate(&create_request(), &world).expect("plan");
+    assert_eq!(plan.observations.len(), 4);
+    for (observation, value) in plan.observations.iter().zip(1..=4u8) {
+        assert_eq!(observation.identity, identity(value));
+        assert_eq!(observation.state, MemberState::InSync);
+        assert_eq!(observation.member_blocks, 1024);
+    }
+    assert_eq!(plan.affected_ranges.len(), 8);
+    for (index, value) in (1..=4u8).enumerate() {
+        let first = plan.affected_ranges[index * 2];
+        assert_eq!(first.member_uuid, uuid(value));
+        assert_eq!(first.area, AffectedArea::Metadata);
+        assert_eq!((first.start_block, first.block_count), (0, 16));
+        let second = plan.affected_ranges[index * 2 + 1];
+        assert_eq!(second.member_uuid, uuid(value));
+        assert_eq!(second.area, AffectedArea::Metadata);
+        assert_eq!((second.start_block, second.block_count), (1008, 16));
+    }
+    assert_eq!(plan.warnings, vec![PlanWarning::MetadataOnlyOperation]);
+    // 1024 total blocks - 32 metadata = 992 data blocks; 496 complete
+    // stripes of 2; six payload blocks per stripe.
+    assert_eq!(plan.capacity_blocks, Some(2976));
+    assert_eq!(plan.state_digest, world.digest());
+    assert_eq!(plan.digest, plan.computed_digest());
+    assert_ne!(plan.digest, [0u8; 32]);
+
+    let again = Plan::generate(&create_request(), &world).expect("plan");
+    assert_eq!(again, plan);
+
+    let raid0 = Geometry::new(RaidLevel::Raid0, 4, 2).expect("geometry");
+    let plan = Plan::generate(
+        &PlanRequest::CreateArray {
+            array_uuid: uuid(100),
+            geometry: raid0,
+            members: (1..=4).map(identity).collect(),
+        },
+        &world,
+    )
+    .expect("RAID 0 plan");
+    assert_eq!(plan.capacity_blocks, Some(3968));
+    assert_eq!(
+        plan.warnings,
+        vec![
+            PlanWarning::MetadataOnlyOperation,
+            PlanWarning::NoRedundancy
+        ]
+    );
+}
+
+#[test]
+fn apply_create_mutates_world_and_records_audit() {
+    let mut world = world_with_unassigned();
+    let before = world.digest();
+    let plan = Plan::generate(&create_request(), &world).expect("plan");
+    let confirmation = plan.confirm(100, 60).expect("confirmation");
+    let mut audit = AuditLog::new();
+    let entry =
+        apply_plan(&plan, &confirmation, &mut world, 160, "alice", &mut audit).expect("apply");
+
+    assert_eq!(entry.sequence, 1);
+    assert_eq!(entry.timestamp, 160);
+    assert_eq!(entry.actor, "alice");
+    assert_eq!(entry.plan_digest, plan.digest);
+    assert_eq!(entry.state_digest_before, before);
+    assert_eq!(entry.state_digest_after, world.digest());
+    assert_ne!(entry.state_digest_before, entry.state_digest_after);
+    assert_eq!(audit.entries(), std::slice::from_ref(&entry));
+    assert_eq!(world.revision, 1);
+    assert!(world.unassigned_members.is_empty());
+    assert_eq!(world.arrays.len(), 1);
+    let array = &world.arrays[0];
+    assert_eq!(array.array_uuid, uuid(100));
+    assert_eq!(array.geometry, geometry());
+    assert_eq!(array.phase, ArrayPhase::Clean);
+    assert!(!array.degraded_writes_enabled);
+    assert_eq!(array.generation, 1);
+    assert_eq!(array.members.len(), 4);
+    for (index, value) in (1..=4u8).enumerate() {
+        assert_eq!(array.members[index].member_uuid, uuid(value));
+        assert_eq!(array.members[index].state, MemberState::InSync);
+        assert_eq!(array.members[index].generation, 1);
+    }
+
+    // Replaying the same plan and confirmation fails as stale, with no new
+    // audit entry or world mutation.
+    let snapshot = world.clone();
+    assert_eq!(
+        apply_plan(&plan, &confirmation, &mut world, 160, "alice", &mut audit),
+        Err(ApplyError::StaleState)
+    );
+    assert_eq!(world, snapshot);
+    assert_eq!(audit.entries().len(), 1);
+}
+
+#[test]
+fn confirmation_ttl_binding_and_expiry_are_enforced() {
+    let world = world_with_unassigned();
+    let plan = Plan::generate(&create_request(), &world).expect("plan");
+    assert_eq!(
+        plan.confirm(100, 0),
+        Err(PlanError::InvalidConfirmationLifetime)
+    );
+    assert_eq!(
+        plan.confirm(100, 301),
+        Err(PlanError::InvalidConfirmationLifetime)
+    );
+    let max = plan.confirm(100, 300).expect("max TTL");
+    assert_eq!((max.issued_at, max.expires_at), (100, 400));
+
+    let mut world_a = world.clone();
+    let mut audit = AuditLog::new();
+    let mut wrong_digest = plan.confirm(100, 60).expect("confirmation");
+    wrong_digest.plan_digest[0] ^= 1;
+    assert_eq!(
+        apply_plan(&plan, &wrong_digest, &mut world_a, 120, "alice", &mut audit),
+        Err(ApplyError::ConfirmationDigestMismatch)
+    );
+
+    let mut world_b = world.clone();
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &plan.confirm(100, 60).expect("confirmation"),
+            &mut world_b,
+            99,
+            "alice",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::ConfirmationNotYetValid)
+    );
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &plan.confirm(100, 60).expect("confirmation"),
+            &mut world_b,
+            161,
+            "alice",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::ConfirmationExpired)
+    );
+    // The expiry instant itself is still valid.
+    apply_plan(
+        &plan,
+        &plan.confirm(100, 60).expect("confirmation"),
+        &mut world_b,
+        160,
+        "alice",
+        &mut AuditLog::new(),
+    )
+    .expect("apply at expiry");
+
+    let bad = Confirmation {
+        plan_digest: plan.digest,
+        issued_at: 100,
+        expires_at: 100,
+    };
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &bad,
+            &mut world.clone(),
+            100,
+            "alice",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::InvalidConfirmation)
+    );
+    let too_long = Confirmation {
+        plan_digest: plan.digest,
+        issued_at: 100,
+        expires_at: 401,
+    };
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &too_long,
+            &mut world.clone(),
+            120,
+            "alice",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::InvalidConfirmation)
+    );
+}
+
+#[test]
+fn tampered_and_forged_plans_are_rejected() {
+    let world = world_with_unassigned();
+    let plan = Plan::generate(&create_request(), &world).expect("plan");
+    let confirmation = plan.confirm(100, 60).expect("confirmation");
+    let mut tampered = plan.clone();
+    tampered.capacity_blocks = Some(1);
+    let mut world_a = world.clone();
+    let mut audit = AuditLog::new();
+    assert_eq!(
+        apply_plan(
+            &tampered,
+            &confirmation,
+            &mut world_a,
+            120,
+            "alice",
+            &mut audit
+        ),
+        Err(ApplyError::PlanTampered)
+    );
+    assert_eq!(world_a, world);
+    assert!(audit.entries().is_empty());
+
+    // A forged plan whose digest and confirmation were recomputed still fails
+    // because apply regenerates the plan from current state.
+    let mut forged = plan.clone();
+    forged.capacity_blocks = Some(1);
+    forged.digest = forged.computed_digest();
+    let forged_confirmation = forged.confirm(100, 60).expect("confirmation");
+    let mut world_b = world.clone();
+    assert_eq!(
+        apply_plan(
+            &forged,
+            &forged_confirmation,
+            &mut world_b,
+            120,
+            "alice",
+            &mut audit
+        ),
+        Err(ApplyError::PlanMismatch)
+    );
+    assert_eq!(world_b, world);
+    assert!(audit.entries().is_empty());
+}
+
+#[test]
+fn stale_world_state_is_rejected() {
+    let mut world = world_with_unassigned();
+    let plan = Plan::generate(&create_request(), &world).expect("plan");
+    let confirmation = plan.confirm(100, 60).expect("confirmation");
+    world.unassigned_members[0].generation += 1;
+    let snapshot = world.clone();
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &confirmation,
+            &mut world,
+            120,
+            "alice",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::StaleState)
+    );
+    assert_eq!(world, snapshot);
+}
+
+#[test]
+fn create_validates_identity_geometry_and_capacity() {
+    let world = world_with_unassigned();
+    let members: Vec<MemberIdentity> = (1..=4).map(identity).collect();
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: [0u8; 16],
+                geometry: geometry(),
+                members: members.clone(),
+            },
+            &world
+        ),
+        Err(PlanError::EmptyArrayUuid)
+    );
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: members[..3].to_vec(),
+            },
+            &world
+        ),
+        Err(PlanError::GeometryMemberMismatch)
+    );
+    let mut bad_identity = members.clone();
+    bad_identity[0] = MemberIdentity::new([0u8; 16], fingerprint(1));
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: bad_identity,
+            },
+            &world
+        ),
+        Err(PlanError::InvalidMemberIdentity)
+    );
+    let mut duplicate = members.clone();
+    duplicate[1] = duplicate[0];
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: duplicate,
+            },
+            &world
+        ),
+        Err(PlanError::DuplicateMemberIdentity)
+    );
+
+    let mut missing = world.clone();
+    missing.unassigned_members[0].state = MemberState::Missing;
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: members.clone(),
+            },
+            &missing
+        ),
+        Err(PlanError::MemberNotAvailable)
+    );
+    let mut unequal = world.clone();
+    unequal.unassigned_members[1].member_blocks = 2048;
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: members.clone(),
+            },
+            &unequal
+        ),
+        Err(PlanError::UnequalMemberCapacity)
+    );
+    let mut too_small = world.clone();
+    for member in &mut too_small.unassigned_members {
+        member.member_blocks = 63;
+    }
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(100),
+                geometry: geometry(),
+                members: members.clone(),
+            },
+            &too_small
+        ),
+        Err(PlanError::MemberCapacityTooSmall)
+    );
+
+    let existing = created_world();
+    assert_eq!(
+        Plan::generate(&create_request(), &existing),
+        Err(PlanError::ArrayAlreadyExists)
+    );
+    let unassigned_conflict = WorldSnapshot {
+        arrays: existing.arrays.clone(),
+        unassigned_members: world.unassigned_members.clone(),
+        revision: 0,
+    };
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CreateArray {
+                array_uuid: uuid(101),
+                geometry: geometry(),
+                members: members.clone(),
+            },
+            &unassigned_conflict
+        ),
+        Err(PlanError::MemberNotAvailable)
+    );
+}
+
+#[test]
+fn delete_plan_clears_present_members_and_reports_unavailable_ones() {
+    let mut world = created_world();
+    let request = PlanRequest::DeleteArray {
+        array_uuid: uuid(100),
+    };
+    let plan = Plan::generate(&request, &world).expect("delete plan");
+    assert_eq!(plan.observations.len(), 4);
+    assert_eq!(plan.affected_ranges.len(), 8);
+    assert_eq!(plan.warnings, vec![PlanWarning::ArrayMetadataWillBeCleared]);
+    assert_eq!(plan.capacity_blocks, None);
+    let confirmation = plan.confirm(10, 60).expect("confirmation");
+    let mut audit = AuditLog::new();
+    let entry =
+        apply_plan(&plan, &confirmation, &mut world, 20, "bob", &mut audit).expect("apply delete");
+    assert_eq!(entry.sequence, 1);
+    assert!(world.arrays.is_empty());
+    assert_eq!(world.unassigned_members.len(), 4);
+    assert!(
+        world
+            .unassigned_members
+            .iter()
+            .all(|member| member.state == MemberState::InSync)
+    );
+
+    // Deleting an array with one missing member only plans metadata writes for
+    // the present members and warns about the unavailable one.
+    let mut degraded = created_world();
+    degraded.arrays[0].members[2].state = MemberState::Missing;
+    let plan = Plan::generate(&request, &degraded).expect("delete plan");
+    assert_eq!(plan.affected_ranges.len(), 6);
+    assert_eq!(
+        plan.warnings,
+        vec![
+            PlanWarning::ArrayMetadataWillBeCleared,
+            PlanWarning::UnavailableMembersNotModified { count: 1 }
+        ]
+    );
+    let mut after = degraded.clone();
+    apply_plan(
+        &plan,
+        &plan.confirm(10, 60).expect("confirmation"),
+        &mut after,
+        20,
+        "bob",
+        &mut AuditLog::new(),
+    )
+    .expect("apply delete");
+    assert!(after.arrays.is_empty());
+    assert!(
+        after
+            .unassigned_members
+            .iter()
+            .any(|member| member.state == MemberState::Missing)
+    );
+}
+
+#[test]
+fn erase_requires_clean_array_and_lists_data_area_ranges() {
+    let mut world = created_world();
+    let request = PlanRequest::EraseVolume {
+        array_uuid: uuid(100),
+    };
+    let plan = Plan::generate(&request, &world).expect("erase plan");
+    assert_eq!(plan.observations.len(), 4);
+    assert_eq!(plan.affected_ranges.len(), 4);
+    for (index, value) in (1..=4u8).enumerate() {
+        let range = plan.affected_ranges[index];
+        assert_eq!(range.member_uuid, uuid(value));
+        assert_eq!(range.area, AffectedArea::DataArea);
+        assert_eq!((range.start_block, range.block_count), (16, 992));
+    }
+    assert_eq!(
+        plan.warnings,
+        vec![PlanWarning::DataAreaWillBeErased {
+            blocks_per_member: 992
+        }]
+    );
+    assert_eq!(plan.capacity_blocks, None);
+    let before = world.digest();
+    let confirmation = plan.confirm(10, 60).expect("confirmation");
+    let mut audit = AuditLog::new();
+    let entry =
+        apply_plan(&plan, &confirmation, &mut world, 20, "carol", &mut audit).expect("apply erase");
+    assert_eq!(entry.state_digest_before, before);
+    assert_ne!(entry.state_digest_after, before);
+    assert_eq!(world.revision, 2);
+    assert!(
+        world.arrays[0]
+            .members
+            .iter()
+            .all(|member| member.state == MemberState::InSync)
+    );
+
+    // Replay after the revision bump is stale.
+    assert_eq!(
+        apply_plan(&plan, &confirmation, &mut world, 21, "carol", &mut audit),
+        Err(ApplyError::StaleState)
+    );
+
+    let mut degraded = created_world();
+    degraded.arrays[0].phase = ArrayPhase::Degraded;
+    degraded.arrays[0].members[3].state = MemberState::Missing;
+    assert_eq!(
+        Plan::generate(&request, &degraded),
+        Err(PlanError::InvalidArrayState)
+    );
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::EraseVolume {
+                array_uuid: uuid(200)
+            },
+            &world
+        ),
+        Err(PlanError::ArrayNotFound)
+    );
+}
+
+#[test]
+fn degraded_write_override_is_planned_applied_and_reversed() {
+    let mut world = created_world();
+    world.arrays[0].phase = ArrayPhase::Degraded;
+    world.arrays[0].members[3].state = MemberState::Missing;
+    let enable = PlanRequest::SetDegradedWrites {
+        array_uuid: uuid(100),
+        enabled: true,
+    };
+    let plan = Plan::generate(&enable, &world).expect("enable plan");
+    assert!(plan.affected_ranges.is_empty());
+    assert!(
+        plan.observations
+            .iter()
+            .any(|observation| observation.state == MemberState::Missing)
+    );
+    assert_eq!(
+        plan.warnings,
+        vec![
+            PlanWarning::ExplicitDegradedWrites,
+            PlanWarning::DegradedArray
+        ]
+    );
+    let mut audit = AuditLog::new();
+    apply_plan(
+        &plan,
+        &plan.confirm(10, 60).expect("confirmation"),
+        &mut world,
+        20,
+        "dave",
+        &mut audit,
+    )
+    .expect("apply enable");
+    assert!(world.arrays[0].degraded_writes_enabled);
+    assert_eq!(audit.entries().len(), 1);
+
+    // Enabling again is rejected; disabling produces an empty warning list.
+    assert_eq!(
+        Plan::generate(&enable, &world),
+        Err(PlanError::InvalidArrayState)
+    );
+    let disable = PlanRequest::SetDegradedWrites {
+        array_uuid: uuid(100),
+        enabled: false,
+    };
+    let plan = Plan::generate(&disable, &world).expect("disable plan");
+    assert!(plan.warnings.is_empty());
+    apply_plan(
+        &plan,
+        &plan.confirm(30, 60).expect("confirmation"),
+        &mut world,
+        40,
+        "dave",
+        &mut audit,
+    )
+    .expect("apply disable");
+    assert!(!world.arrays[0].degraded_writes_enabled);
+    assert_eq!(audit.entries().len(), 2);
+    assert_eq!(audit.entries()[1].sequence, 2);
+    assert_eq!(audit.entries()[1].actor, "dave");
+
+    assert_eq!(
+        Plan::generate(&disable, &world),
+        Err(PlanError::InvalidArrayState)
+    );
+    let clean = created_world();
+    assert_eq!(
+        Plan::generate(&enable, &clean),
+        Err(PlanError::InvalidArrayState)
+    );
+}
+
+#[test]
+fn world_digest_is_order_stable_for_arrays_but_not_member_order() {
+    let base = created_world();
+    let mut reordered = base.clone();
+    reordered.unassigned_members.reverse();
+    reordered.revision = base.revision;
+    assert_eq!(base.digest(), reordered.digest());
+
+    let mut changed_revision = base.clone();
+    changed_revision.revision += 1;
+    assert_ne!(base.digest(), changed_revision.digest());
+
+    let mut changed_state = base.clone();
+    changed_state.arrays[0].members[0].state = MemberState::Stale;
+    assert_ne!(base.digest(), changed_state.digest());
+
+    let mut swapped_members = base.clone();
+    swapped_members.arrays[0].members.swap(0, 1);
+    assert_ne!(base.digest(), swapped_members.digest());
+
+    let mut with_unassigned_order = base.clone();
+    with_unassigned_order.unassigned_members = vec![
+        member(6, 1024, MemberState::InSync),
+        member(5, 1024, MemberState::InSync),
+    ];
+    let mut other_order = with_unassigned_order.clone();
+    other_order.unassigned_members.reverse();
+    assert_eq!(with_unassigned_order.digest(), other_order.digest());
+}

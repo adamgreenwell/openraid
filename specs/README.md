@@ -12,6 +12,7 @@ These documents define normative behavior for the portable core and its consumer
 | [Simulator model](simulator.md) | Implemented by `openraid-sim` | Volatile-cache crash model, fault classes, file-backed devices |
 | [Write-intent journal](write-intent-journal.md) | Design accepted — codec and recovery driver not implemented | Mirrored journal slots, writer ordering, replay rules |
 | [Scrub and verification](scrub.md) | Draft v1.0 — implemented by `openraid-core` | Read-only mirror comparison and parity verification, issue kinds, and report rules |
+| [Plan, confirmation, and apply](plan-apply.md) | Draft v1.0 — implemented by `openraid-plan` | Canonical world/plan digests, short-lived confirmations, stale-state rejection, audit log |
 
 ## Conventions
 
