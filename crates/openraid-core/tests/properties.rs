@@ -283,6 +283,80 @@ fn mirror_recovery_returns_the_first_surviving_copy() {
     assert!(cases >= 100, "expected broad coverage, ran {cases}");
 }
 
+#[test]
+fn mapping_matches_stripe_arithmetic_for_random_lbas() {
+    let mut rng = Rng(0x0A11_0B1E_2200_3344);
+    let shapes: [(RaidLevel, &[u16]); 8] = [
+        (RaidLevel::NonRaid, &[1]),
+        (RaidLevel::Raid0, &[2, 4]),
+        (RaidLevel::Raid1, &[2, 4]),
+        (RaidLevel::Raid4, &[3, 5]),
+        (RaidLevel::Raid5, &[3, 5]),
+        (RaidLevel::Raid6, &[4, 6]),
+        (RaidLevel::Raid6Plus, &[4, 6]),
+        (RaidLevel::Raid10, &[4, 6]),
+    ];
+    let mut cases = 0usize;
+    for (level, member_counts) in shapes {
+        for &members in member_counts {
+            for stripe_blocks in [1u32, 2, 4] {
+                let geometry =
+                    Geometry::new(level, members, stripe_blocks).expect("valid geometry");
+                let member_blocks = 64 + rng.below(4096);
+                let capacity = geometry.usable_blocks(member_blocks).expect("capacity");
+                let payload = geometry.payload_blocks_per_stripe();
+                let stripe_blocks = u64::from(stripe_blocks);
+                for _ in 0..25 {
+                    let lba = rng.below(capacity);
+                    let mapping = geometry.map_lba(lba).expect("mapping");
+                    assert_eq!(mapping.stripe, lba / payload);
+                    assert_eq!(mapping.data_slot, ((lba % payload) / stripe_blocks) as u16);
+                    assert_eq!(
+                        mapping.block_in_stripe,
+                        ((lba % payload) % stripe_blocks) as u32
+                    );
+                    assert_eq!(
+                        geometry.member_block(&mapping).expect("member block"),
+                        mapping.stripe * stripe_blocks + u64::from(mapping.block_in_stripe)
+                    );
+
+                    let mut copies = [0u16; 255];
+                    let count = geometry
+                        .data_copies(mapping.stripe, mapping.data_slot, &mut copies)
+                        .expect("copies");
+                    assert_eq!(count as u16, geometry.copies_per_data_block());
+                    for &member in &copies[..count] {
+                        assert!(member < geometry.members());
+                        assert_eq!(
+                            geometry.member_role(mapping.stripe, member).expect("role"),
+                            MemberRole::Data(mapping.data_slot)
+                        );
+                    }
+                    let placement = geometry.parity_placement(mapping.stripe);
+                    if let Some(member) = placement.p {
+                        assert_eq!(
+                            geometry
+                                .member_role(mapping.stripe, member)
+                                .expect("P role"),
+                            MemberRole::ParityP
+                        );
+                    }
+                    if let Some(member) = placement.q {
+                        assert_eq!(
+                            geometry
+                                .member_role(mapping.stripe, member)
+                                .expect("Q role"),
+                            MemberRole::ParityQ
+                        );
+                    }
+                    cases += 1;
+                }
+            }
+        }
+    }
+    assert!(cases >= 500, "expected broad mapping coverage, ran {cases}");
+}
+
 fn data_extent_totals(
     geometry: &Geometry,
     stripe: u64,
