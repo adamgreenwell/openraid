@@ -1,0 +1,18 @@
+[package]
+name = "openraid-inspect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Read-only OpenRAID member and member-set inspection tool"
+
+[lib]
+name = "openraid_inspect"
+path = "src/lib.rs"
+
+[[bin]]
+name = "openraid-inspect"
+path = "src/main.rs"
+
+[dependencies]
+openraid-core = { path = "../openraid-core", version = "0.1.0" }

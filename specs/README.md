@@ -14,6 +14,7 @@ These documents define normative behavior for the portable core and its consumer
 | [Scrub and verification](scrub.md) | Draft v1.0 — implemented by `openraid-core` | Read-only mirror comparison and parity verification, issue kinds, and report rules |
 | [Plan, confirmation, and apply](plan-apply.md) | Draft v1.0 — implemented by `openraid-plan` | Canonical world/plan digests, short-lived confirmations, stale-state rejection, audit log |
 | [Long-running jobs](jobs.md) | Draft v1.0 — implemented by `openraid-jobs` (API transport pending) | Progress, pause/resume/cancel, token-bucket throttling, checkpoints, restore, events |
+| [Read-only inspector](inspector.md) | Draft v1.0 — implemented by `openraid-inspect` | Member status, array summaries, output, exit codes, and redaction rules |
 
 ## Conventions
 

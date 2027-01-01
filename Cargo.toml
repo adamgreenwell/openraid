@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/openraid-core",
+    "crates/openraid-inspect",
     "crates/openraid-jobs",
     "crates/openraid-plan",
     "crates/openraid-sim",
