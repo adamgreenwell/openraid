@@ -7,6 +7,7 @@
 ## 1. Requirements
 
 - macOS 27.3 or newer on Apple Silicon for the DriverKit software-controller path (DriverKit 27.3 added the `kIOPropertySoftwareIOKey` software-controller mode and `UserCopyDataBuffer`).
+- Build the DriverKit extension for `arm64e` on Apple Silicon. An `arm64`-only dext activated in System Settings on the test M1 (`[activated enabled]`) but did not launch or match `IOUserResources`; `sysextd` logged `returning cdhash for local arch arm64`. Verify the installed copy with `lipo -info`. To replace a stale installed copy without SIP off, bump the extension version and reactivate; `systemextensionsctl uninstall` requires SIP off.
 - Xcode 27.3 with the DriverKit 27.3 SDK and command-line tools selected (`xcode-select -p` must point at the Xcode app).
 - Acceptance of the Xcode license and first-launch components on the build/signing host (`sudo xcodebuild -license accept`, `sudo xcodebuild -runFirstLaunch`).
 - A paid Apple Developer Program team (the Account Holder must submit entitlement requests if the team has multiple people).
@@ -141,6 +142,7 @@ SIP-off development testing proves the code can load; it does **not** prove the 
 | `errSecInternalComponent` during `codesign` | Signing keychain is locked or not in the partition list | Unlock the keychain in the build session and run `security set-key-partition-list`; pass `OTHER_CODE_SIGN_FLAGS="--keychain $KC"` |
 | Entitlement not permitted / profile mismatch | Distribution entitlement not granted or wrong profile selected | Confirm Apple granted the DriverKit group; rebuild profiles for the granted group |
 | Extension fails to activate | Notarization/code-signing checks in development | Use a development build on a dedicated test Mac with developer mode (and, if needed, SIP off); inspect Console logs |
+| Extension shows `[activated enabled]` but no dext process or LUN appears | Stale/`arm64` installed dext, missing developer mode, or the driver did not match `IOUserResources` | Verify the installed dext is `arm64e`; bump the version to replace a stale copy; enable `systemextensionsctl developer on`; check `IOUserResources` children in IORegistry and `sysextd`/kernel logs; restart the test Mac if needed; SIP off may be required for development-signed dexts |
 | Extension was active but disappears | Update or removal in progress; reboot pending | Check `systemextensionsctl list`, finish approval, or reactivate |
 
 ## 10. Current status and open items
