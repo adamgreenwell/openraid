@@ -191,6 +191,18 @@ Each message in either direction is a four-byte little-endian length followed by
 
 The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercised by a `windows-latest` CI job.
 
+### Daemon lifecycle and accept-loop contract
+
+The transport primitives above do not include a daemon. A service that uses them must implement the following contract; until it does, issues #96 and #97 remain open:
+
+- **Binding:** use `UnixServer::bind_private` (or `ensure_private_socket_directory` plus a private runtime directory) on Unix, and a user-only named pipe on Windows. Refuse shared directories and surface first-instance collisions. Remove stale endpoints on shutdown.
+- **Accept loop:** keep accepting after `ServeOutcome::PeerRejected`; a rejected peer must not stop the service or block later clients. Handle accept errors without a busy loop (back off on temporary failures).
+- **Concurrency and bounds:** serve concurrent connections with a fixed connection/worker cap and bounded request queues. One slow or malformed client must not indefinitely block other clients. Serialize access to one `ControlService` (for example a mutex or a single request queue) and never hold that lock while doing I/O or waiting on another lock.
+- **Timeouts and framing:** apply read, write, and per-request deadlines; enforce the 1 MiB frame limit before dispatch; close a connection after a timeout, truncated frame, or invalid frame length. Release per-connection resources on every exit path.
+- **Shutdown:** stop accepting new connections, close active connections within a bounded time, let in-flight requests finish or fail cleanly, and remove the Unix socket path.
+- **Logging and error text:** if protocol/parse errors are logged, bound and sanitize the text; never log request bodies, credentials, member serials, or unbounded caller strings. `fail_job.reason` and error messages are untrusted text for logging and display.
+- **Endpoint trust:** clients use the endpoint location documented by the service and verify Unix socket ownership/mode (as `UnixClient::connect` does). They do not scan for endpoints or treat network discovery as authentication.
+
 ### Generated client stub
 
 The machine-readable schema is [`crates/openraid-control/schema/control-v1.json`](../crates/openraid-control/schema/control-v1.json). `tools/control/generate_client.py` renders `clients/python/openraid_control.py`, a standard-library-only Python client with:
