@@ -45,6 +45,9 @@ struct OpenRAIDVirtualDisk_IVars {
     uint64_t lastOpcode;
     uint64_t debugLogged;
     uint64_t zeroWriteLogs;
+    uint64_t mismatchLogs;
+    uint64_t zeroWrites;
+    uint64_t zeroReads;
 };
 
 static void set_number(OSDictionary * dict, const char * key, uint64_t value)
@@ -68,6 +71,8 @@ static void publish_stats(OpenRAIDVirtualDisk * dext, OpenRAIDVirtualDisk_IVars 
     set_number(stats, "ReadBytes", v->readBytes);
     set_number(stats, "WriteBytes", v->writeBytes);
     set_number(stats, "LastOpcode", v->lastOpcode);
+    set_number(stats, "ZeroReads", v->zeroReads);
+    set_number(stats, "ZeroWrites", v->zeroWrites);
     dext->SetProperties(stats);
     stats->release();
 }
@@ -270,10 +275,28 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
 
     if (ivars->debugLogged < 400) {
         ivars->debugLogged++;
-        LOG("TASK n=%llu op=0x%02x size=%u dir=%u req=%llu dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+        LOG("TASK n=%llu op=0x%02x size=%u dir=%u req=%llu dataLen=%llu iovm=0x%llx cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
             ivars->tasks, cdb[0], parallelRequest.fCommandSize, parallelRequest.fTransferDirection,
-            requested, dataLength,
+            requested, dataLength, parallelRequest.fBufferIOVMAddr,
             cdb[0], cdb[1], cdb[2], cdb[3], cdb[4], cdb[5], cdb[6], cdb[7], cdb[8], cdb[9], cdb[10], cdb[11]);
+    }
+
+    {
+        uint64_t cdbBytes = 0;
+        bool isReadWrite = true;
+        if (cdb[0] == 0x28 || cdb[0] == 0x2A) {
+            cdbBytes = read_be(cdb + 7, 2) * kBlockSize;
+        } else if (cdb[0] == 0x88 || cdb[0] == 0x8A) {
+            cdbBytes = read_be(cdb + 10, 4) * kBlockSize;
+        } else {
+            isReadWrite = false;
+        }
+        if (isReadWrite && cdbBytes != requested && ivars->mismatchLogs < 6) {
+            ivars->mismatchLogs++;
+            LOG("MISMATCH op=0x%02x size=%u dir=%u req=%llu cdbBytes=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+                cdb[0], parallelRequest.fCommandSize, parallelRequest.fTransferDirection, requested, cdbBytes,
+                cdb[0], cdb[1], cdb[2], cdb[3], cdb[4], cdb[5], cdb[6], cdb[7], cdb[8], cdb[9], cdb[10], cdb[11]);
+        }
     }
 
     auto illegal_request = [&](uint8_t additional_sense_code) {
@@ -297,6 +320,9 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
         }
         const uint64_t offset = lba * kBlockSize;
         if (isWrite) {
+            if (blocks == 0) {
+                ivars->zeroWrites++;
+            }
             if (blocks == 0 && ivars->zeroWriteLogs < 6) {
                 ivars->zeroWriteLogs++;
                 LOG("ZEROWRITE req=%llu size=%u dir=%u dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x lba10=%llu blocks10=%llu",
@@ -311,6 +337,9 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
                 LOG("WRITE lba=%llu blocks=%llu bytes=%llu ok", lba, blocks, length);
             }
         } else {
+            if (blocks == 0) {
+                ivars->zeroReads++;
+            }
             memcpy(data, ivars->storage + offset, length);
             ivars->reads++;
             ivars->readBytes += length;
@@ -412,13 +441,16 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
     completion->retain();
     retain();
     ivars->completions->DispatchAsync(^{
+        // UserCopyDataBuffer ownership transfers to the dext and must be
+        // released no later than the point at which the completion callback
+        // is invoked. All copy-in/copy-out work is already finished here.
+        if (buffer) {
+            buffer->release();
+        }
         ParallelTaskCompletion(completion, *heapReply);
         publish_stats(this, ivars);
         IODelete(heapReply, SCSIUserParallelResponse, 1);
         completion->release();
-        if (buffer) {
-            buffer->release();
-        }
         release();
     });
     *response = kSCSIServiceResponse_Request_In_Process;

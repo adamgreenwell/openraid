@@ -123,7 +123,7 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 
 ## Open items
 
-- Phase 0 spike result: approval, LUN discovery, format, read/write, remove. LUN discovery is validated on the dedicated M1; APFS format/read-write is blocked by an observed zero-length WRITE loop under investigation (v0.1.5 diagnostics added).
+- Phase 0 spike result: approval, LUN discovery, format, read/write, remove. LUN discovery is validated on the dedicated M1; APFS format/read-write is blocked by an observed zero-length WRITE loop under investigation (v0.1.5/0.1.6 diagnostics added).
 - Integrate `macos/OpenRAIDIdentity` (implemented) into the helper's discovery/import path and validate it against external hardware.
 - User-client transport (copy vs shared memory), queue depth, and measured throughput/latency.
 - Multi-LUN/target mapping and hot-plug/media-change behavior.

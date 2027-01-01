@@ -83,11 +83,16 @@ documentation. Never do that on a primary machine.
   `Damaged`, and the dext repeatedly completes zero-length WRITE(10) requests
   at `lba=1395` from kernel threads. The root cause is still open: the reported
   CDB/requested transfer length and the dext's completion path both need to be
-  checked. Version 0.1.5 adds rate-limited diagnostics for the first tasks and
-  first zero-length writes; the previous 0.1.4 dext process is stuck in the
-  write loop and must be cleared by a reboot before those diagnostics can be
-  collected from a fresh launch. Reboot and continue the APFS validation before
-  relying on this spike for the macOS data-plane decision.
+  checked. Version 0.1.5 added rate-limited diagnostics for the first tasks and
+  first zero-length writes. Version 0.1.6 additionally releases the copied data
+  buffer before invoking `ParallelTaskCompletion` (the framework's documented
+  ownership rule), logs READ/WRITE requests whose CDB byte count differs from
+  `fRequestedTransferCount`, and publishes `ZeroReads`/`ZeroWrites` counters.
+  Version 0.1.6 is built and installed on the dedicated M1, but the previous
+  0.1.4 dext process is stuck in the write loop and must be cleared by a reboot
+  before the new extension can launch and the diagnostics can be collected.
+  Reboot and continue the APFS validation before relying on this spike for the
+  macOS data-plane decision.
 - Developer ID archive export reaches provisioning and fails with "Team ...
   does not have permission to create Developer ID provisioning profiles".
   Developer ID distribution needs provisioning profiles for both bundle IDs
