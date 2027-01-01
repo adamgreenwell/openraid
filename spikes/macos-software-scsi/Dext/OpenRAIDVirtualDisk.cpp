@@ -89,11 +89,18 @@ static void write_be(uint8_t * bytes, uint64_t value, int count)
 
 bool OpenRAIDVirtualDisk::init()
 {
+    LOG("init");
     if (!super::init()) {
+        LOG("super::init failed");
         return false;
     }
     ivars = IONewZero(OpenRAIDVirtualDisk_IVars, 1);
-    return ivars != nullptr;
+    if (!ivars) {
+        LOG("ivars allocation failed");
+        return false;
+    }
+    LOG("init ok");
+    return true;
 }
 
 void OpenRAIDVirtualDisk::free()
@@ -111,39 +118,48 @@ void OpenRAIDVirtualDisk::free()
 
 kern_return_t IMPL(OpenRAIDVirtualDisk, Start)
 {
+    LOG("Start entered");
     // The framework dispatches QUEUENAME(AuxiliaryQueue) methods onto this
     // queue, which must exist before the kernel connection is set up.
     IODispatchQueue * auxiliary = nullptr;
     kern_return_t ret = IODispatchQueue::Create("AuxiliaryQueue", 0, 0, &auxiliary);
     if (ret != kIOReturnSuccess) {
+        LOG("AuxiliaryQueue create failed: 0x%x", ret);
         return ret;
     }
     ret = SetDispatchQueue("AuxiliaryQueue", auxiliary);
     auxiliary->release();
     if (ret != kIOReturnSuccess) {
+        LOG("AuxiliaryQueue set failed: 0x%x", ret);
         return ret;
     }
 
     ret = IODispatchQueue::Create("OpenRAIDTargets", 0, 0, &ivars->targets);
     if (ret != kIOReturnSuccess) {
+        LOG("target queue create failed: 0x%x", ret);
         return ret;
     }
     ret = IODispatchQueue::Create("OpenRAIDCompletions", 0, 0, &ivars->completions);
     if (ret != kIOReturnSuccess) {
+        LOG("completion queue create failed: 0x%x", ret);
         return ret;
     }
 
     ivars->storage = reinterpret_cast<uint8_t *>(IOMallocZero(kDiskBytes));
     if (!ivars->storage) {
+        LOG("storage allocation failed");
         return kIOReturnNoMemory;
     }
     ivars->nextTaskID = 1;
     LOG("starting 64 MiB RAM-backed software SCSI controller");
-    return Start(provider, SUPERDISPATCH);
+    kern_return_t started = Start(provider, SUPERDISPATCH);
+    LOG("super Start returned 0x%x", started);
+    return started;
 }
 
 kern_return_t IMPL(OpenRAIDVirtualDisk, UserInitializeController)
 {
+    LOG("UserInitializeController entered");
     // Declare a software controller before initialization completes. This is
     // what makes the framework skip DMA mapping for every task.
     OSDictionary * hba = OSDictionary::withCapacity(1);
@@ -161,6 +177,7 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserInitializeController)
         LOG("UserSetHBAProperties(software) failed: 0x%x", ret);
         return ret;
     }
+    LOG("software controller property set");
 
     OSDictionary * constraints = OSDictionary::withCapacity(8);
     if (!constraints) {

@@ -45,10 +45,11 @@ read/write I/O.
 
 - macOS 27.3 or newer on Apple Silicon (the software-controller APIs were
   introduced in DriverKit 27.3).
-- The DriverKit extension target builds for `arm64e` on Apple Silicon. An
-  `arm64`-only dext activated in System Settings on the test M1
-  (`[activated enabled]`) but did not launch or match `IOUserResources`, so no
-  LUN appeared; the project file sets `ARCHS: "arm64e"` for the dext.
+- Build the dext for `x86_64` + `arm64e` on Apple Silicon and the host app for
+  `arm64` + `x86_64`. Apple's DriverKit dexts are `arm64e`; an `arm64`-only
+  build activated but did not launch. A release archive also needs a
+  distribution-valid architecture set. The embedded dext target sets
+  `SKIP_INSTALL: YES` so the archive contains only the app.
 - Xcode 27.3 with the DriverKit 27.3 SDK.
 - `xcodegen` to generate the Xcode project.
 - An Apple Developer team with these entitlements attached to its profile:
@@ -64,6 +65,25 @@ and was pending when this spike was written. While waiting, Apple allows local
 development with developer mode enabled and SIP disabled on a dedicated test
 Mac; see Apple's "Debugging and testing system extensions" documentation.
 Never do that on a primary machine.
+
+## Current status (2027-01-01)
+
+- The host app and dext build and sign with Apple Development. The automatic
+  DriverKit Team Provisioning Profile contains
+  `com.apple.developer.driverkit.family.scsicontroller`, and the extension
+  activates to `[activated enabled]` on the dedicated M1 (macOS 27.3.1).
+- `kernelmanagerd` matches the dext and attempts to launch it, but spawning
+  fails with `Error Domain=NSPOSIXErrorDomain Code=8 "Exec format error"` and
+  launchd `error=163: Security policy issue` while SIP is enabled. Development-
+  signed system extensions need SIP disabled (and developer mode) on the test
+  Mac; that step is pending.
+- Developer ID archive export reaches provisioning and fails with "Team ...
+  does not have permission to create Developer ID provisioning profiles".
+  Developer ID distribution needs provisioning profiles for both bundle IDs
+  (and the granted entitlement group) in the developer portal.
+- `IOResourceMatch` was removed from the dext personality during matching
+  experiments; the kernel still matches the dext, so we follow Apple's working
+  `IOUserResources` personality shape.
 
 ## Build
 
