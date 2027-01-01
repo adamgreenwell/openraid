@@ -59,6 +59,7 @@ fn block_references(blocks: &[Vec<u8>]) -> Vec<&[u8]> {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn mapping_vectors_match_oracle() {
     for vector in load_vectors("mapping_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -134,6 +135,7 @@ fn mapping_vectors_match_oracle() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn capacity_vectors_match_oracle() {
     for vector in load_vectors("capacity_vectors.json") {
         let geometry = geometry(&vector);
@@ -153,6 +155,7 @@ fn capacity_vectors_match_oracle() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn parity_vectors_match_oracle() {
     for vector in load_vectors("parity_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -185,6 +188,7 @@ fn parity_vectors_match_oracle() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn recovery_vectors_match_oracle() {
     for vector in load_vectors("recovery_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -250,6 +254,7 @@ fn recovery_vectors_match_oracle() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn recovery_error_vectors_match_oracle() {
     for vector in load_vectors("recovery_error_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");

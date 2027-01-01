@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,3 +25,48 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
+  hygiene:
+    name: Content hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject private data and non-fixture binaries
+        run: python3 tools/ci/content_hygiene.py
+
+  deny:
+    name: Dependency policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check licences, advisories, and sources
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - name: Run core tests under Miri
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
+        run: cargo +nightly miri test -p openraid-core
+
+  fuzz:
+    name: Fuzz smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo +stable install cargo-fuzz --locked
+      - name: Fuzz ODF decoder
+        run: cargo +nightly fuzz run odf_decode -- -runs=20000 -seed=1
+      - name: Fuzz ODF validation past the checksum
+        run: cargo +nightly fuzz run odf_reseal -- -runs=20000 -seed=1
+      - name: Fuzz geometry and plan inputs
+        run: cargo +nightly fuzz run control_inputs -- -runs=20000 -seed=1

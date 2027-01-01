@@ -72,6 +72,7 @@ fn check_recovery(
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk property sweep is covered by the normal test job")]
 fn parity_generation_and_recovery_round_trip_over_varied_lengths() {
     let mut rng = Rng(0x0A11_CE5E_ED01_2345);
     let widths = [0usize, 1, 2, 7, 31, 64, 255];
@@ -312,6 +313,7 @@ fn data_extent_totals(
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk property sweep is covered by the normal test job")]
 fn write_plans_cover_unaligned_and_multi_stripe_ranges() {
     let mut rng = Rng(0xC0FF_EE00_1234_5678);
     let cases = [

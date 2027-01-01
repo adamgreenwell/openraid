@@ -26,3 +26,8 @@ private/
 *.xcuserstate
 __pycache__/
 *.pyc
+
+# Fuzzing scratch output
+fuzz/artifacts/
+fuzz/corpus/*/*
+!fuzz/corpus/*/seed.bin

@@ -29,6 +29,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Simulator model](specs/simulator.md) | Volatile-cache crash model, fault classes, seeded injection, and file-backed device behavior |
 | [Write-intent journal](specs/write-intent-journal.md) | Mirrored journal slots, writer and recovery ordering, and crash-interleaving requirements |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
+| [CI and release gates](docs/ci-release-gates.md) | Required pull-request checks, content/dependency policy, and protected release design |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
 
@@ -38,7 +39,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 
 ## Current code
 
-- `crates/openraid-core` — portable `no_std` mapping, capacity, range plans, GF(2^8) P/Q parity, parity and mirror recovery, CRC32C, and ODF v1 superblock encoding/decoding.
+- `crates/openraid-core` — portable `no_std` mapping, capacity, range plans, GF(2^8) P/Q parity, parity and mirror recovery, CRC32C, and ODF v1 superblock encoding, decoding, and copy selection.
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.

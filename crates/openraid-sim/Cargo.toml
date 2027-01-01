@@ -7,4 +7,4 @@ repository.workspace = true
 description = "Deterministic block-device simulator and fault harness for OpenRAID"
 
 [dependencies]
-openraid-core = { path = "../openraid-core" }
+openraid-core = { path = "../openraid-core", version = "0.1.0" }

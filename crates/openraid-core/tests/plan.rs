@@ -46,6 +46,7 @@ fn role(text: &str) -> RangeRole {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn plan_vectors_match_oracle() {
     for vector in load_vectors("plan_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -123,6 +124,7 @@ fn plan_vectors_match_oracle() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn plan_error_vectors_are_rejected() {
     for vector in load_vectors("plan_error_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");

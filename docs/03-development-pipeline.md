@@ -235,22 +235,21 @@ A bug fix is not complete when the symptom disappears. It is complete when the f
 
 ### Proposed checks
 
-Target commands, once the workspace exists:
+Currently wired in `.github/workflows/ci.yml` (see [`ci-release-gates.md`](ci-release-gates.md) for required-check names and gate details):
 
 ```text
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p openraid-core --features proptest
-cargo test -p openraid-sim --features crash-matrix
-cargo test -p openraid-ublk --features ublk-integration
-cargo +nightly miri test -p openraid-core
-cargo fuzz run metadata_parser -- -runs=...
 cargo deny check
-cargo audit
+python3 tools/ci/content_hygiene.py
+MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p openraid-core
+cargo +nightly fuzz run odf_decode -- -runs=20000 -seed=1
+cargo +nightly fuzz run odf_reseal -- -runs=20000 -seed=1
+cargo +nightly fuzz run control_inputs -- -runs=20000 -seed=1
 ```
 
-These are target checks, not currently runnable commands.
+Future platform lanes add their own jobs when those crates exist: `cargo test -p openraid-core --features proptest` (or equivalent property harness), `cargo test -p openraid-sim --features crash-matrix`, and `cargo test -p openraid-ublk --features ublk-integration`.
 
 ### Pipeline stages
 

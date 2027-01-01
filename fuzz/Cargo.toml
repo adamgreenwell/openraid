@@ -1,0 +1,36 @@
+[package]
+name = "openraid-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+openraid-core = { path = "../crates/openraid-core" }
+
+[[bin]]
+name = "odf_decode"
+path = "fuzz_targets/odf_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "odf_reseal"
+path = "fuzz_targets/odf_reseal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "control_inputs"
+path = "fuzz_targets/control_inputs.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
