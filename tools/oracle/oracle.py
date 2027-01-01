@@ -65,6 +65,15 @@ def coefficient(slot: int) -> int:
     return gf_pow(ALPHA, slot)
 
 
+def splitmix64(state: int) -> tuple[int, int]:
+    state = (state + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+    value = state
+    value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+    value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+    value ^= value >> 31
+    return state, value
+
+
 def crc32c(data: bytes) -> int:
     crc = 0xFFFFFFFF
     for byte in data:
@@ -235,6 +244,67 @@ class Geometry:
             raise AssertionError(self.level)
         return f"data:{slot}"
 
+    def plan_range(self, lba: int, block_count: int, access: str) -> list[dict]:
+        """Describe every member extent touched by a logical range.
+
+        Data extents list each mirror copy separately, in ascending stripe,
+        data-slot, and copy order. A write additionally lists the full P and
+        then Q stripe units for every touched stripe.
+        """
+        if access not in ("read", "write"):
+            raise ValueError("access must be read or write")
+        if block_count == 0:
+            return []
+        end = lba + block_count
+        payload = self.payload_blocks
+        stripe_blocks = self.stripe_blocks
+        first_stripe = lba // payload
+        last_stripe = (end - 1) // payload
+        extents = []
+        for stripe in range(first_stripe, last_stripe + 1):
+            stripe_base = stripe * payload
+            stripe_end = stripe_base + payload
+            local_start = max(lba, stripe_base) - stripe_base
+            local_end = min(end, stripe_end) - stripe_base
+            first_slot = local_start // stripe_blocks
+            last_slot = (local_end - 1) // stripe_blocks
+            for slot in range(first_slot, last_slot + 1):
+                slot_base = slot * stripe_blocks
+                unit_start = max(local_start, slot_base) - slot_base
+                unit_end = min(local_end, slot_base + stripe_blocks) - slot_base
+                member_block = stripe * stripe_blocks + unit_start
+                for member in self.data_copies(stripe, slot):
+                    extents.append(
+                        {
+                            "member": member,
+                            "start_block": member_block,
+                            "block_count": unit_end - unit_start,
+                            "role": "Data",
+                        }
+                    )
+            if access == "write":
+                p_member, q_member = self.parity_placement(stripe)
+                base_block = stripe * stripe_blocks
+                if p_member is not None:
+                    extents.append(
+                        {
+                            "member": p_member,
+                            "start_block": base_block,
+                            "block_count": stripe_blocks,
+                            "role": "ParityP",
+                        }
+                    )
+                if q_member is not None:
+                    extents.append(
+                        {
+                            "member": q_member,
+                            "start_block": base_block,
+                            "block_count": stripe_blocks,
+                            "role": "ParityQ",
+                        }
+                    )
+        return extents
+
 
 def geometries():
     """Small representative matrix used for conformance vectors."""
@@ -327,6 +397,144 @@ def build_capacity_vectors():
                 "expected_usable_blocks": geometry.usable_blocks(member_blocks),
             }
         )
+    return vectors
+
+
+def plan_member_blocks(geometry) -> int:
+    return geometry.stripe_blocks * 8 + geometry.stripe_blocks - 1
+
+
+def build_plan_vectors():
+    vectors = []
+    geometry_index = 0
+    for geometry in geometries():
+        member_blocks = plan_member_blocks(geometry)
+        capacity = geometry.usable_blocks(member_blocks)
+        payload = geometry.payload_blocks
+        stripe_blocks = geometry.stripe_blocks
+        named = [
+            ("zero-start", min(5, capacity), 0),
+            ("zero-at-capacity", capacity, 0),
+            ("first-block", 0, 1),
+            ("last-block", capacity - 1, 1),
+            ("full-stripe", 0, payload),
+            ("cross-slot", stripe_blocks - 1, stripe_blocks + 1),
+            ("cross-stripe", payload - 1, 2),
+            ("span-three-stripes", stripe_blocks - 1, payload + stripe_blocks + 1),
+            ("tail-aligned", capacity - stripe_blocks, stripe_blocks),
+            ("mid-multi-stripe", payload, payload * 2),
+        ]
+        cases = [(name, lba, count) for name, lba, count in named]
+        state = 0xA5A5_5A5A_1234_5678 ^ (geometry_index * 0x9E37_79B9_7F4A_7C15)
+        for index in range(8):
+            state, raw_count = splitmix64(state)
+            upper = min(capacity, payload * 2 + stripe_blocks)
+            count = 1 + raw_count % upper
+            state, raw_lba = splitmix64(state)
+            lba = raw_lba % (capacity - count + 1)
+            state, raw_access = splitmix64(state)
+            access = "write" if raw_access & 1 else "read"
+            cases.append((f"random-{index}", lba, count))
+            vectors.append(
+                {
+                    "name": (
+                        f"{geometry.level}-n{geometry.members}-s{geometry.stripe_blocks}"
+                        f"-{cases[-1][0]}"
+                    ),
+                    "level": geometry.level,
+                    "members": geometry.members,
+                    "stripe_blocks": geometry.stripe_blocks,
+                    "member_blocks": member_blocks,
+                    "lba": lba,
+                    "block_count": count,
+                    "access": access,
+                    "capacity": capacity,
+                    "extents": geometry.plan_range(lba, count, access),
+                }
+            )
+        for name, lba, count in cases[:-8]:
+            for access in ("read", "write"):
+                vectors.append(
+                    {
+                        "name": (
+                            f"{geometry.level}-n{geometry.members}-s{geometry.stripe_blocks}"
+                            f"-{name}-{access}"
+                        ),
+                        "level": geometry.level,
+                        "members": geometry.members,
+                        "stripe_blocks": geometry.stripe_blocks,
+                        "member_blocks": member_blocks,
+                        "lba": lba,
+                        "block_count": count,
+                        "access": access,
+                        "capacity": capacity,
+                        "extents": geometry.plan_range(lba, count, access),
+                    }
+                )
+        geometry_index += 1
+    return vectors
+
+
+def build_plan_error_vectors():
+    vectors = []
+    for geometry in geometries():
+        member_blocks = plan_member_blocks(geometry)
+        capacity = geometry.usable_blocks(member_blocks)
+        cases = [
+            ("beyond-capacity", capacity, 1, "read", member_blocks, "RangeOutOfCapacity"),
+            (
+                "crossing-capacity",
+                capacity - 1,
+                2,
+                "write",
+                member_blocks,
+                "RangeOutOfCapacity",
+            ),
+            (
+                "empty-capacity",
+                0,
+                1,
+                "read",
+                geometry.stripe_blocks - 1,
+                "RangeOutOfCapacity",
+            ),
+            (
+                "lba-overflow",
+                0xFFFF_FFFF_FFFF_FFFF,
+                2,
+                "read",
+                member_blocks,
+                "ArithmeticOverflow",
+            ),
+        ]
+        max_u64 = 0xFFFF_FFFF_FFFF_FFFF
+        if geometry.stripe_blocks == 1 and geometry.payload_blocks > 1:
+            cases.append(
+                (
+                    "capacity-overflow",
+                    0,
+                    1,
+                    "read",
+                    max_u64,
+                    "ArithmeticOverflow",
+                )
+            )
+        for name, lba, count, access, blocks, expected_error in cases:
+            vectors.append(
+                {
+                    "name": (
+                        f"{geometry.level}-n{geometry.members}-s{geometry.stripe_blocks}-{name}"
+                    ),
+                    "level": geometry.level,
+                    "members": geometry.members,
+                    "stripe_blocks": geometry.stripe_blocks,
+                    "member_blocks": blocks,
+                    "lba": lba,
+                    "block_count": count,
+                    "access": access,
+                    "expected_error": expected_error,
+                }
+            )
     return vectors
 
 
@@ -613,6 +821,8 @@ def generate(out_dir: Path):
         "parity_vectors.json": build_parity_vectors(),
         "recovery_vectors.json": build_recovery_vectors(),
         "recovery_error_vectors.json": build_recovery_error_vectors(),
+        "plan_vectors.json": build_plan_vectors(),
+        "plan_error_vectors.json": build_plan_error_vectors(),
         "odf_superblock_vectors.json": build_odf_superblock_vectors(),
         "odf_corrupt_vectors.json": build_odf_corrupt_vectors(),
     }

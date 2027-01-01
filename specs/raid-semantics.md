@@ -119,6 +119,20 @@ Mirror levels use copy selection rather than parity: RAID 1 can copy from any su
 
 Any request beyond the level's erasure limit must fail explicitly. A decoder must never return partially reconstructed bytes as if they were valid data.
 
+## Range plans
+
+A range plan is a side-effect-free description of the member blocks touched by a logical range. It is the input to a later read/write driver, not an operation itself. Given a start `lba` and `block_count` in logical blocks, and an access kind of `read` or `write`, `Geometry::plan_range` walks the logical range stripe by stripe and data slot by data slot.
+
+For each intersected data slot, the plan emits one extent per mirror copy. An extent names the member, the starting block on that member (`stripe * S + offset_within_stripe`), the number of blocks covered, and the role `Data`. Extents appear in ascending stripe order, then ascending data-slot order, then in the level's copy order. Copies of the same data may therefore appear as separate extents on different members.
+
+For a `write`, after the data extents of each touched stripe the plan appends the full stripe unit of every parity block for that stripe, in the order P then Q, with role `ParityP` or `ParityQ`. The parity extent is always `S` blocks long even when the logical write covers only part of a stripe unit, because the driver must read-modify-write or recompute the parity block. A `read` never includes parity extents.
+
+The plan is anchored at the requested `lba` and `block_count`. A zero-length range returns an empty plan regardless of `lba`, including an `lba` equal to the usable capacity. Member capacity is checked separately by `Geometry::plan_range_checked`, which computes usable capacity for a member block count and rejects a range that ends beyond it with `RangeOutOfCapacity`; arithmetic overflow is reported as `ArithmeticOverflow`. `plan_range` itself validates arithmetic only.
+
+Plan block counts are in 4096-byte logical blocks. `MemberRange::byte_range` and `RangePlan::byte_range` return the corresponding byte offset and length when both fit in `u64`, and report overflow rather than wrapping.
+
+Range planning requires no member I/O and does not choose which mirror copy to read when healthy; it lists all copies so a caller can apply its own read policy. It also does not schedule or combine extents into larger I/O requests.
+
 ## Conformance vectors
 
 `tools/oracle/oracle.py` is an independent Python implementation of this specification. Run it from the repository root to regenerate the committed vectors:
@@ -127,7 +141,7 @@ Any request beyond the level's erasure limit must fail explicitly. A decoder mus
 python3 tools/oracle/oracle.py
 ```
 
-The Rust integration tests under `crates/openraid-core/tests/` compare the core against the generated mapping, capacity, parity, recovery, and recovery-error vectors. The vector corpus covers every level at minimum and larger member counts, multiple stripe sizes, parity rotation, one- and two-member loss where allowed, and over-limit failures.
+The Rust integration tests under `crates/openraid-core/tests/` compare the core against the generated mapping, capacity, parity, recovery, recovery-error, plan, and plan-error vectors. The vector corpus covers every level at minimum and larger member counts, multiple stripe sizes, parity rotation, one- and two-member loss where allowed, over-limit failures, and deterministic range plans over aligned, unaligned, multi-stripe, zero-length, and out-of-capacity ranges.
 
 ## Not specified here
 
@@ -139,4 +153,3 @@ This document does not yet define:
 - physical block-size policy or host adapter interfaces.
 
 Those belong to the ODF v1 and write-intent specifications that build on this layer.
-

@@ -92,6 +92,7 @@ pub enum GeometryError {
     InvalidMember,
     CopyBufferTooSmall,
     ArithmeticOverflow,
+    RangeOutOfCapacity,
 }
 
 /// Validated layout geometry.

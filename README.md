@@ -38,11 +38,11 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 
 ## Current code
 
-- `crates/openraid-core` — portable `no_std` mapping, capacity, GF(2^8) P/Q parity, stripe recovery, CRC32C, and ODF v1 superblock encoding/decoding.
+- `crates/openraid-core` — portable `no_std` mapping, capacity, range plans, GF(2^8) P/Q parity, stripe recovery, CRC32C, and ODF v1 superblock encoding/decoding.
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
-- `specs/` — the RAID mapping/parity and ODF v1 member-layout specifications implemented by the core.
+- `specs/` — the RAID mapping/parity/range-plan and ODF v1 member-layout specifications implemented by the core.
 
 Run the core tests from the repository root with `cargo test --workspace`.
 

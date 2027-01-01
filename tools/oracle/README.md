@@ -19,6 +19,8 @@ The generated corpus covers:
 - P and Q parity for every parity level;
 - permitted one- and two-block recovery cases;
 - over-limit erasure failures;
+- read and write range plans over aligned, unaligned, multi-stripe, zero-length, and pseudo-random ranges;
+- capacity and arithmetic rejection cases for checked range plans;
 - valid ODF v1 superblocks with copy IDs and multiple geometries;
 - corrupt ODF superblocks for each rejected validation rule.
 
