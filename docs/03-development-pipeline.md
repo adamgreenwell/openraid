@@ -2,6 +2,8 @@
 
 **Status:** proposed execution plan, not a schedule commitment.
 
+> **Platform note:** The macOS data-plane text in this plan reflects the original kernel-extension proposal. [ADR 0004](decisions/0004-macos-driverkit-data-plane.md) (Proposed) records the evaluation of a DriverKit software SCSI controller on macOS 27.3+ after finding that kext distribution is not available to the current individual developer account and that Apple Silicon kexts require Reduced Security. Update the phase details when that ADR is accepted.
+
 This plan is deliberately front-loaded with specification, simulation, and platform feasibility. The expensive failures in storage software happen when a kernel driver is built before the format, recovery rules, and test oracle are trustworthy.
 
 ## Operating principles

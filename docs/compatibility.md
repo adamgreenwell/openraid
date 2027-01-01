@@ -20,10 +20,10 @@
 | Platform | Planned data path | Current state |
 | --- | --- | --- |
 | Linux | `ublk` userspace block device (kernel 6.0+, io_uring) | Not implemented. CI runs the workspace and Windows-independent tests on Ubuntu |
-| macOS | Storage kernel extension using IOKit and IOStorageFamily | Not implemented. The Unix socket transport has a macOS peer-credential path tested locally when available |
+| macOS | DriverKit software SCSI controller (ADR 0004, Proposed; macOS 27.3+) | Not implemented. The Phase 0 spike builds, signs, and activates to system-approval-waiting on macOS 27.3.1. The Unix socket transport has a macOS peer-credential path tested locally when available |
 | Windows | x64 Storport virtual miniport | Not implemented. The named-pipe control transport is tested on a Windows CI runner |
 
-No host operating system can currently create, import, or expose an OpenRAID array. Linux, macOS, and Windows kernel and driver compatibility matrices are future qualification work. There is no boot support.
+No host operating system can currently create, import, or expose an OpenRAID array. Linux, macOS, and Windows kernel and driver compatibility matrices are future qualification work. The macOS DriverKit path targets macOS 27.3 or newer; the original kext route would require kext-enabled Developer ID signing (not available to the current individual developer account) and Reduced Security from users. There is no boot support.
 
 ## Filesystem compatibility
 

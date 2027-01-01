@@ -45,7 +45,7 @@ The workspace builds two command-line programs: `openraid-inspect` and `openraid
 No storage data path exists yet on any platform. The planned adapters are:
 
 - **Linux:** a userspace block device through the `ublk` framework (kernel 6.0 or newer, built on io_uring); no custom kernel module is planned for the first release.
-- **macOS:** a storage kernel extension using IOKit and IOStorageFamily, subject to signing and approval.
+- **macOS:** a DriverKit software SCSI controller under evaluation ([ADR 0004](decisions/0004-macos-driverkit-data-plane.md), Proposed), targeting macOS 27.3 or newer. A kernel extension was the original plan but requires kext-enabled Developer ID signing and Reduced Security on Apple Silicon.
 - **Windows:** an x64 Storport virtual miniport, with test-signing and production-signing plans.
 
 Until those adapters, the daemon, and packaging exist, OpenRAID cannot create, import, expose, or mount an array on a real system.

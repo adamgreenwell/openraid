@@ -12,7 +12,7 @@ Linux, macOS, and Windows each have capable native storage primitives, but users
 
 - one documented on-disk format, versioned independently of the application;
 - a consistent inventory, create, import, verify, rebuild, and recovery experience across all three operating systems;
-- native data paths: `ublk` on Linux, a storage kext on macOS, and a Storport virtual miniport on Windows;
+- native data paths: `ublk` on Linux, a DriverKit software SCSI controller under evaluation on macOS, and a Storport virtual miniport on Windows;
 - safe, explicit operations built around plan → review → apply;
 - no paywall, activation server, trial timer, or telemetry enabled by default.
 
@@ -82,7 +82,7 @@ Run the core tests from the repository root with `cargo test --workspace`. The f
 
 - **Platforms:** Linux (Ubuntu first), macOS, and Windows, with native packaging and unprivileged desktop/CLI clients.
 - **Linux data plane:** a userspace block device through Linux's `ublk` framework (kernel 6.0 or newer, built on io_uring), avoiding a custom kernel module for the first release.
-- **macOS data plane:** a storage kernel extension using IOKit and IOStorageFamily, subject to a Phase 0 signing and approval feasibility check.
+- **macOS data plane:** a DriverKit software SCSI controller under evaluation ([ADR 0004](docs/decisions/0004-macos-driverkit-data-plane.md)); a kernel extension was the original proposal but requires kext-enabled Developer ID signing and Reduced Security on Apple Silicon.
 - **Windows data plane:** an x64 Storport virtual miniport, with an x64 test-signing and production-signing plan.
 - **Storage levels:** non-RAID single-member set, RAID 0, RAID 1, RAID 4, RAID 5, RAID 6, RAID 6+ (two dedicated parity members), and RAID 10.
 - **Core operations:** create, import/attach, eject, verify/scrub, certify disk, identify/zero disk, rebuild with pause/resume/throttle, add/remove/split members, delete, and emergency read-only inspection.
