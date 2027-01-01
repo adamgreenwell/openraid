@@ -7,16 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
 use crate::ControlService;
-use crate::transport::{ClientTransport, TransportError, read_frame, write_frame};
-
-/// Result of serving one local connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServeOutcome {
-    /// Peer authenticated and the connection was served until EOF.
-    Served,
-    /// Peer credentials did not match the allowed UID; connection closed.
-    PeerRejected,
-}
+use crate::transport::{ClientTransport, ServeOutcome, TransportError, read_frame, write_frame};
 
 /// Unix-domain socket listener restricted to a single UID.
 #[derive(Debug)]

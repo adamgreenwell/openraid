@@ -18,13 +18,17 @@ pub const PROTOCOL: &str = "openraid-control";
 mod transport;
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
 mod unix;
+#[cfg(windows)]
+mod windows;
 
 pub use transport::{
-    ClientError, ClientTransport, ControlClient, InProcessTransport, MAX_FRAME_BYTES,
+    ClientError, ClientTransport, ControlClient, InProcessTransport, MAX_FRAME_BYTES, ServeOutcome,
     TransportError, encode_frame, read_frame, write_frame,
 };
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
-pub use unix::{ServeOutcome, UnixClient, UnixServer};
+pub use unix::{UnixClient, UnixServer};
+#[cfg(windows)]
+pub use windows::{WindowsClient, WindowsServer};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

@@ -9,6 +9,15 @@ use crate::{ApiVersion, ControlService, Method, Request, Response};
 /// Maximum size of one framed JSON message in either direction.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
+/// Result of serving one local connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServeOutcome {
+    /// Peer authenticated and the connection was served until EOF.
+    Served,
+    /// Peer credentials did not match the allowed identity; connection closed.
+    PeerRejected,
+}
+
 #[derive(Debug)]
 pub enum TransportError {
     Io(std::io::Error),

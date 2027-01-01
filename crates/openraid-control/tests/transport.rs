@@ -266,3 +266,59 @@ mod unix_transport {
         let _ = fs::remove_file(&path);
     }
 }
+
+#[cfg(windows)]
+mod windows_transport {
+    use super::*;
+    use openraid_control::{ServeOutcome, WindowsClient, WindowsServer};
+
+    #[test]
+    fn named_pipe_serves_authenticated_same_user_client() {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let name = format!("openraid-control-{}-{id}", std::process::id());
+        let server_name = name.clone();
+        let handle = thread::spawn(move || {
+            let mut server = WindowsServer::new(&server_name).expect("server");
+            let mut service = ControlService::new();
+            server.serve_one(&mut service).expect("serve")
+        });
+
+        let mut last_error = None;
+        let mut client = None;
+        for _ in 0..400 {
+            match WindowsClient::connect(&name) {
+                Ok(connected) => {
+                    client = Some(connected);
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+        let client = client.unwrap_or_else(|| panic!("connect failed: {last_error:?}"));
+        let mut client = ControlClient::new(client);
+        let capabilities = client.call(Method::Capabilities).expect("capabilities");
+        assert!(capabilities.ok);
+        let created = client
+            .call(Method::CreateJob {
+                array_uuid: "03030303030303030303030303030303".to_string(),
+                kind: JobKindName::Scrub,
+                total_units: 10,
+                throttle: None,
+                now_ms: 0,
+            })
+            .expect("create");
+        assert_eq!(job_view(&created).state, JobStateView::Queued);
+        drop(client);
+        assert_eq!(handle.join().expect("join"), ServeOutcome::Served);
+    }
+
+    #[test]
+    fn named_pipe_rejects_invalid_names() {
+        assert!(WindowsServer::new("").is_err());
+        assert!(WindowsServer::new("bad\\name").is_err());
+        assert!(WindowsClient::connect("bad/name").is_err());
+    }
+}

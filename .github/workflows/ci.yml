@@ -89,3 +89,12 @@ jobs:
         run: cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
       - name: Freestanding static library and C smoke test
         run: bash tools/ci/ffi_smoke.sh
+
+  windows-control:
+    name: Windows control transport
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Windows named-pipe protocol tests
+        run: cargo test -p openraid-control
