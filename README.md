@@ -26,6 +26,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [RAID mapping and parity semantics](specs/raid-semantics.md) | Level layouts, stripe rotation, capacity rules, parity equations, and recovery rules |
 | [ODF v1 member layout](specs/odf-v1.md) | Superblock byte layout, copy placement, CRC32C protection, reserved regions, and generation rules |
 | [Array state machine](specs/array-state.md) | Import phases, member states, availability rules, degraded-write policy, and import-evidence refusal rules |
+| [Simulator model](specs/simulator.md) | Volatile-cache crash model, fault classes, seeded injection, and file-backed device behavior |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
@@ -38,6 +39,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 
 - `crates/openraid-core` — portable `no_std` mapping, capacity, GF(2^8) P/Q parity, stripe recovery, CRC32C, and ODF v1 superblock encoding/decoding.
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
+- `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
 - `specs/` — the RAID mapping/parity and ODF v1 member-layout specifications implemented by the core.
 

@@ -1,0 +1,10 @@
+[package]
+name = "openraid-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic block-device simulator and fault harness for OpenRAID"
+
+[dependencies]
+openraid-core = { path = "../openraid-core" }
