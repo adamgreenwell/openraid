@@ -1,10 +1,10 @@
 # OpenRAID control API v1: protocol and job service
 
-**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a generated Python client stub, a Unix-domain-socket transport with peer-UID authentication and private socket-directory helpers, and a Windows named-pipe transport with a current-user-only DACL, first-instance protection, and peer-token checks are implemented. Non-job methods (inventory, plan/apply, inspection) are still pending.
+**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a generated Python client stub, a Unix-domain-socket transport with peer-UID authentication and private socket-directory helpers, a Windows named-pipe transport with a current-user-only DACL, first-instance protection, and peer-token checks, and a Unix control daemon (`openraidd`) with a bounded concurrent accept loop, timeouts, and graceful shutdown are implemented. The Windows named-pipe daemon host and non-job methods (inventory, plan/apply, inspection) are still pending.
 
 ## Scope
 
-This document defines the versioned local control protocol envelope and the job-facing portion of API v1. The protocol is transport-neutral JSON; the current implementation is an in-process service. It has no network listener and must not be exposed directly to untrusted callers until a transport with peer authentication is implemented.
+This document defines the versioned local control protocol envelope and the job-facing portion of API v1. The protocol is transport-neutral JSON; the current implementation is an in-process service exposed only through local transports with peer authentication. It has no network listener.
 
 The service is a single mutable object. Callers must serialize access to one service instance; concurrency and request queues belong to the daemon/transport layer.
 
@@ -179,6 +179,8 @@ Each message in either direction is a four-byte little-endian length followed by
 
 `serve_one(service)` accepts one connection, checks the peer UID using `SO_PEERCRED` on Linux and `getpeereid` on macOS, and returns `PeerRejected` (closing the connection) when it does not match. An authenticated connection is served sequentially, one framed request/response at a time, until clean EOF. The server removes its socket path on drop if it is still a socket.
 
+`accept_timeout(timeout)` waits up to the given time for one connection and returns `AcceptOutcome::Connection(stream)`, `AcceptOutcome::PeerRejected`, or `AcceptOutcome::Timeout`; `wait_readable(stream, timeout)` exposes the bounded readiness check used by the daemon. `openraidd` builds its accept loop, connection limit, identity, and deadlines on these primitives; see [`docs/openraidd.md`](../docs/openraidd.md).
+
 `UnixClient::connect(path)` connects and exchanges framed JSON. `set_allowed_uid` exists for test or explicit deployment configuration; daemons should normally leave it at the current effective UID. Peer authentication is identity only; the transport does not encrypt traffic, and socket file permissions are part of the access boundary.
 
 ### In-process and typed client
@@ -191,16 +193,16 @@ Each message in either direction is a four-byte little-endian length followed by
 
 The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercised by a `windows-latest` CI job.
 
-### Daemon lifecycle and accept-loop contract
+### Daemon lifecycle and accept-loop implementation
 
-The transport primitives above do not include a daemon. A service that uses them must implement the following contract; until it does, issues #96 and #97 remain open:
+The transport primitives above do not include a daemon. On Unix, `openraidd` (the `daemon` module and binary in `crates/openraid-control`) implements the following contract:
 
-- **Binding:** use `UnixServer::bind_private` (or `ensure_private_socket_directory` plus a private runtime directory) on Unix, and a user-only named pipe on Windows. Refuse shared directories and surface first-instance collisions. Remove stale endpoints on shutdown.
-- **Accept loop:** keep accepting after `ServeOutcome::PeerRejected`; a rejected peer must not stop the service or block later clients. Handle accept errors without a busy loop (back off on temporary failures).
-- **Concurrency and bounds:** serve concurrent connections with a fixed connection/worker cap and bounded request queues. One slow or malformed client must not indefinitely block other clients. Serialize access to one `ControlService` (for example a mutex or a single request queue) and never hold that lock while doing I/O or waiting on another lock.
-- **Timeouts and framing:** apply read, write, and per-request deadlines; enforce the 1 MiB frame limit before dispatch; close a connection after a timeout, truncated frame, or invalid frame length. Release per-connection resources on every exit path.
-- **Shutdown:** stop accepting new connections, close active connections within a bounded time, let in-flight requests finish or fail cleanly, and remove the Unix socket path.
-- **Logging and error text:** if protocol/parse errors are logged, bound and sanitize the text; never log request bodies, credentials, member serials, or unbounded caller strings. `fail_job.reason` and error messages are untrusted text for logging and display.
+- **Binding:** validates the parent with `ensure_private_socket_directory`, refusing shared, symlinked, foreign-owned, or non-directory parents and creating a missing parent with mode 0700. A live listener at the path is never replaced: the daemon probes the existing socket (confirming a transient `connect` on macOS with a second connection after 20 ms), refuses startup if it is live, and removes a confirmed stale socket only if its device/inode identity is unchanged. It then binds with `UnixServer::bind_new`, which refuses any existing path so a concurrent startup cannot unlink a live endpoint. Non-socket paths are refused. The socket path is removed on clean shutdown. Windows pipe first-instance protection remains in `WindowsServer::serve_one`; a Windows daemon host is pending.
+- **Accept loop:** keeps accepting after `AcceptOutcome::PeerRejected`; a rejected peer does not stop the service or block later clients. Accept errors are logged and backed off up to one second rather than busy-looping.
+- **Concurrency and bounds:** serves at most `max_connections` connections (default 16, 1–1024). A connection over the limit is accepted, counted, and closed immediately without affecting active connections. Each connection has a worker thread; one in-memory `ControlService` is shared behind a mutex that is held only while decoding/dispatching one request, never during I/O.
+- **Timeouts and framing:** an idle deadline applies between requests and a separate overall deadline applies to each request frame read and response write. I/O waits are sliced so shutdown is observed promptly, and sub-millisecond write remainders are rounded up to 1 ms so socket timeouts stay valid. The 1 MiB frame limit is enforced before dispatch; a timeout, truncated frame, invalid length, or non-UTF-8 payload closes that connection. Per-connection resources are released on every exit path.
+- **Shutdown:** stops accepting new connections, closes active connections within the configured grace period (default 5 s), lets in-flight requests finish or fail cleanly, and removes the Unix socket path. `SIGINT` and `SIGTERM` request shutdown; exit code is 0.
+- **Logging and error text:** protocol/parse errors are logged only through `sanitize_log_text`, which replaces control characters with `?`, caps the message at 512 characters, and marks truncation with `...`. Request bodies, credentials, member serials, and `fail_job.reason` are never logged. `--quiet` suppresses lifecycle events.
 - **Endpoint trust:** clients use the endpoint location documented by the service and verify Unix socket ownership/mode (as `UnixClient::connect` does). They do not scan for endpoints or treat network discovery as authentication.
 
 ### Generated client stub
@@ -215,14 +217,15 @@ Run `python3 tools/control/generate_client.py` after changing the schema; `--che
 
 ## Pending work
 
-- Daemon-level pipe/socket lifecycle hardening (repeated accept loop, concurrent connections, resource limits, timeouts); the transport primitives restrict access to the current user and provide private-directory/first-instance helpers, but the daemon must use them.
+- Windows named-pipe daemon host and service integration (bounded accept loop, timeouts, shutdown); the transport primitives and first-instance/DACL policy exist, but `openraidd` currently exits with a not-implemented message on Windows (tracked under #68 and #82).
+- Daemon persistence, request persistence/deduplication, and service supervision/installers; the current daemon keeps jobs and events in memory and runs in the foreground.
 - Methods for inventory, inspection, plan/apply, confirmations, audit events, and capability-gated maintenance.
 - Framing, maximum message size, timeouts, and connection lifecycle rules for streaming events.
 - Persisted/deduplicated request ids and cancellation policy.
 
 ## Conformance evidence
 
-`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event paging and cursor advance, job-quota exhaustion, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, private socket-directory creation and shared/symlinked-directory refusal, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, invalid pipe names, and current-user SID/DACL construction. `clients/python/test_openraid_control.py` covers the generated Python client stub.
+`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event paging and cursor advance, job-quota exhaustion, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, private socket-directory creation and shared/symlinked-directory refusal, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, invalid pipe names, and current-user SID/DACL construction. `tests/daemon.rs` covers the daemon: concurrent clients sharing one service, connection-limit rejection and recovery, request and idle timeouts, invalid frames, shared-directory refusal, private parent creation and socket mode, refusal to steal a live socket, stale-socket replacement, the `openraidd` + `openraidctl` binaries, and `SIGTERM` shutdown. Unit tests in `src/daemon.rs` cover log sanitization and an accept loop that continues after `PeerRejected`. `clients/python/test_openraid_control.py` covers the generated Python client stub.
 
 ## Change log
 

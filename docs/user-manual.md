@@ -1,6 +1,6 @@
 # OpenRAID user manual (pre-release)
 
-**Status:** pre-release. There is no installable OpenRAID release yet: no privileged daemon, platform adapter, driver, `openraidctl` command, or desktop application ships today. This manual documents what the source tree provides, how to use it safely, and what is not yet available. It will be expanded as the platform layers and packaging land.
+**Status:** pre-release. There is no installable OpenRAID release yet: no storage service, platform adapter, driver, installed `openraidd`/`openraidctl` package, or desktop application ships today. The source tree includes a Unix control daemon (`openraidd`) for the job/event control API. This manual documents what the source tree provides, how to use it safely, and what is not yet available. It will be expanded as the platform layers and packaging land.
 
 > **Safety first:** OpenRAID is storage software under active development. Do not use the current source tree to write to disks that contain data you cannot lose. There is no repair tool and no supported way to create or mount an array on real disks yet. Start with the [recovery runbooks](recovery-runbooks.md) if you are investigating existing member disks.
 
@@ -23,6 +23,7 @@ cd openraid
 cargo test --workspace
 cargo build --release -p openraid-inspect
 cargo build --release -p openraid-control --bin openraidctl
+cargo build --release -p openraid-control --bin openraidd
 ```
 
 Useful development checks (see [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list):
@@ -36,7 +37,7 @@ python3 tools/ci/content_hygiene.py
 cargo deny check
 ```
 
-The workspace builds two command-line programs: `openraid-inspect` and `openraidctl`. The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
+The workspace builds three command-line programs: `openraid-inspect`, `openraidctl`, and the Unix control daemon `openraidd` (Windows builds of `openraidd` exit with a not-implemented message). The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
 
 ## 3. Platforms, filesystems, and RAID levels
 
@@ -48,7 +49,7 @@ No storage data path exists yet on any platform. The planned adapters are:
 - **macOS:** a DriverKit software SCSI controller under evaluation ([ADR 0004](decisions/0004-macos-driverkit-data-plane.md), Proposed), targeting macOS 27.3 or newer. A kernel extension was the original plan but requires kext-enabled Developer ID signing and Reduced Security on Apple Silicon.
 - **Windows:** an x64 Storport virtual miniport, with test-signing and production-signing plans.
 
-Until those adapters, the daemon, and packaging exist, OpenRAID cannot create, import, expose, or mount an array on a real system.
+Until those adapters, the storage service, and packaging exist, OpenRAID cannot create, import, expose, or mount an array on a real system.
 
 ### Filesystems
 
@@ -110,9 +111,9 @@ cargo build --release -p openraid-inspect
 
 Exit codes: `0` report produced (including unrecognized or ambiguous members); `64` usage error; `65` at least one input could not be read. See [`specs/inspector.md`](../specs/inspector.md) for member statuses, array summaries, and limitations. The inspector does not verify data/parity consistency; a read-only scrub exists only as the library in `openraid-core`.
 
-### Control API v1 (library / integration only)
+### Control API v1 and the Unix control daemon
 
-A privileged service does not exist yet. The `openraid-control` crate provides the versioned JSON protocol, capability discovery, job methods, framing, a typed Rust client, local transports, and the `openraidctl` command-line client for the job and event surface. Inventory, inspection, and plan/apply commands wait for those API methods.
+A privileged storage service does not exist yet. The `openraid-control` crate provides the versioned JSON protocol, capability discovery, job methods, framing, a typed Rust client, local transports, the `openraidctl` command-line client, and (on Unix) the `openraidd` control daemon for the job and event surface. Inventory, inspection, and plan/apply commands wait for those API methods. The daemon does not create or expose arrays; it serves the in-memory job service over a private socket. See [`openraidd.md`](openraidd.md) for startup, endpoint policy, limits, timeouts, and shutdown.
 
 - **Unix:** a Unix-domain socket with mode 0600 and peer-UID authentication (`UnixServer`, `UnixClient`).
 - **Windows:** a byte-mode named pipe with a protected DACL limited to the current user and a peer-user SID check (`WindowsServer`, `WindowsClient`).
@@ -129,11 +130,11 @@ Transport framing is a 4-byte little-endian length followed by UTF-8 JSON, with 
 
 Capabilities currently advertise only the job methods: `plan_apply` and `inspection` are `false`, and inventory, plan/apply, inspection, and audit methods are future capability-gated additions. The service keeps jobs in memory through the portable job manager and supports scrub, rebuild, certify, zero, and quick-zero job kinds with pause/resume/cancel, throttle budgets, progress reporting, events, and optional file-backed checkpoints. The in-memory service enforces a 1024-job quota and retains at most 4096 events; `list_events` is paginated in pages of at most 256 events. See [`specs/control-api.md`](../specs/control-api.md) for the quota and paging contract.
 
-A generated Python client stub is in [`clients/python/openraid_control.py`](../clients/python/openraid_control.py) (`UnixSocketTransport` + typed method wrappers). It can talk to a Unix socket that you or a test starts yourself; no daemon is provided. On Windows, use the Rust client or extend the generated transport. Do not expose the socket or pipe through a network proxy.
+A generated Python client stub is in [`clients/python/openraid_control.py`](../clients/python/openraid_control.py) (`UnixSocketTransport` + typed method wrappers). It can talk to a Unix socket served by `openraidd` or by a test server. On Windows, use the Rust client or extend the generated transport; the Windows named-pipe daemon host is not implemented. Do not expose the socket or pipe through a network proxy.
 
 The machine-readable schema is [`crates/openraid-control/schema/control-v1.json`](../crates/openraid-control/schema/control-v1.json); regenerate the Python client with `python3 tools/control/generate_client.py` after changing it. See [`specs/control-api.md`](../specs/control-api.md) for version negotiation, errors, and pending work.
 
-`openraidctl` connects to a Unix socket (`--socket <path>` or `OPENRAID_CONTROL_SOCKET`) or a Windows named pipe (`--pipe <name>` or `OPENRAID_CONTROL_PIPE`) and provides `capabilities`, `job create|get|list|start|pause|resume|cancel|fail|report-progress|available-budget`, `events`, and `completions bash|zsh|fish`. It supports `--json` output, documented exit codes (`0` success, `2` usage, `3` transport, `4` protocol, `5` API error), and `--now-ms` for deterministic scripting. It can only connect to a service you start yourself; no daemon is provided. See [`docs/openraidctl.md`](openraidctl.md) for the full command reference.
+`openraidctl` connects to a Unix socket (`--socket <path>` or `OPENRAID_CONTROL_SOCKET`) or a Windows named pipe (`--pipe <name>` or `OPENRAID_CONTROL_PIPE`) and provides `capabilities`, `job create|get|list|start|pause|resume|cancel|fail|report-progress|available-budget`, `events`, and `completions bash|zsh|fish`. It supports `--json` output, documented exit codes (`0` success, `2` usage, `3` transport, `4` protocol, `5` API error), and `--now-ms` for deterministic scripting. On Unix, start `openraidd` to serve it; the Windows named-pipe daemon host is not implemented yet. See [`docs/openraidctl.md`](openraidctl.md) for the full command reference.
 
 ### Maintenance and verify libraries (library only)
 

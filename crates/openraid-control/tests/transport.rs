@@ -267,6 +267,18 @@ mod unix_transport {
     }
 
     #[test]
+    fn unix_bind_new_refuses_an_existing_socket() {
+        let path = socket_path("bind-new");
+        let _ = fs::remove_file(&path);
+        let first = UnixServer::bind(&path).expect("bind first");
+        let error = UnixServer::bind_new(&path).expect_err("bind_new must not replace a socket");
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
+        assert!(path.exists(), "the existing socket must remain");
+        drop(first);
+        assert!(!path.exists(), "drop removes the original socket");
+    }
+
+    #[test]
     fn unix_private_socket_directory_is_created_with_mode_0700() {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let directory =
@@ -396,5 +408,48 @@ mod windows_transport {
         assert!(WindowsServer::new("").is_err());
         assert!(WindowsServer::new("bad\\name").is_err());
         assert!(WindowsClient::connect("bad/name").is_err());
+    }
+
+    #[test]
+    fn named_pipe_refuses_a_pre_existing_instance() {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let name = format!("openraid-first-instance-{}-{id}", std::process::id());
+        let server_name = name.clone();
+        let first = thread::spawn(move || {
+            let mut server = WindowsServer::new(&server_name).expect("first server");
+            let mut service = ControlService::new();
+            server.serve_one(&mut service).expect("serve first client")
+        });
+
+        let mut last_error = None;
+        let mut client = None;
+        for _ in 0..400 {
+            match WindowsClient::connect(&name) {
+                Ok(connected) => {
+                    client = Some(ControlClient::new(connected));
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+        let mut client = client.unwrap_or_else(|| panic!("connect failed: {last_error:?}"));
+        // While the first server owns the pipe name, a second server must not
+        // create a first instance at the same name.
+        let mut second = WindowsServer::new(&name).expect("second server");
+        let mut service = ControlService::new();
+        assert!(
+            second.serve_one(&mut service).is_err(),
+            "a pre-existing pipe instance must be refused"
+        );
+
+        assert!(client.call(Method::Capabilities).expect("capabilities").ok);
+        drop(client);
+        assert_eq!(
+            first.join().expect("first server thread"),
+            ServeOutcome::Served
+        );
     }
 }

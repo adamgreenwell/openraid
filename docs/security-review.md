@@ -6,7 +6,7 @@
 
 **Reviewed commit:** `b169b08` (initial software-only scope)
 
-**Status:** initial review completed for the implemented software-only components. The platform-layer review is still pending because the privileged daemon, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
+**Status:** initial review completed for the implemented software-only components, with a same-day addendum covering the Unix control daemon (`openraidd`) and its accept loop, endpoint policy, and logging. The platform-layer review is still pending because the privileged storage service, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
 
 ## Scope
 
@@ -15,11 +15,12 @@ In scope:
 - `openraid-core`: ODF encoding/decoding and copy selection, geometry mapping, parity and recovery, range plans, array state machine, read-only verification;
 - `openraid-sim`, `openraid-plan`, `openraid-jobs`, `openraid-inspect`, `openraid-maintenance`, `openraid-ffi`, and `openraid-control`;
 - the local control transports (Unix-domain sockets and Windows named pipes), the in-process job service, and the generated Python client stub;
+- the Unix control daemon (`openraidd`): private socket-directory/liveness policy, bounded concurrent accept loop, per-connection deadlines, sanitized logging, and graceful shutdown (see the addendum);
 - CI configuration, dependency policy, content hygiene, and the SBOM/checksum/release-metadata tooling.
 
 Out of scope because the components do not exist yet:
 
-- the privileged daemon/service and its accept loop, policy, and audit surfaces;
+- the privileged storage service and its policy/audit surfaces, and the Windows named-pipe daemon host (the Unix control daemon is covered by the addendum);
 - the Linux ublk adapter, macOS driver and client app, and Windows Storport driver/service;
 - installers, packages, platform signing, notarization, and update/notification paths;
 - physical hardware lanes and lab infrastructure;
@@ -44,11 +45,12 @@ Method:
 | ODF parsing and copy selection | Strict decode, reserved bytes, CRC32C, length and bounds checks, generation/conflict rules | No findings; fuzz targets, mutation tests, and Miri cover the parser |
 | Mapping, parity, and recovery | Bounded geometry, over-limit errors, fail-closed recovery, independent oracle and vectors | No findings |
 | Plan/apply and safeguards | Canonical state/plan digests, confirmation TTL and binding, replay/tamper/stale rejection, protection flag, destructive preconditions, RAID 1 member-removal restrictions | No findings |
-| Jobs and checkpoints | Explicit state transitions, checksummed checkpoint decode, restore semantics, conflict handling, job/event quotas and event pagination | No open finding in the in-memory service; daemon connection limits remain with SR-04 |
+| Jobs and checkpoints | Explicit state transitions, checksummed checkpoint decode, restore semantics, conflict handling, job/event quotas and event pagination | No finding; quotas and pagination are enforced and the daemon bounds connections and request time (SR-02, SR-04 fixed) |
 | C ABI | Null, alignment, size, and length validation; caller-owned buffers; no unwinding across the boundary; `forbid(unsafe_code)` core | No findings; caller pointer-validity contract is documented |
 | Inspector and support redaction | Read-only superblock access, fingerprint prefix only, path/credential/serial redaction | No findings; redaction is best-effort for free text and is not a trust boundary |
-| Control protocol | Strict request schema, unknown-field rejection, version negotiation, frame-size cap, correlation ids | No protocol bypass found; resource limits tracked as SR-02 |
-| Unix transport | Mode 0600 socket, peer-UID authentication, private-directory helper, refusal to replace non-socket paths, cleanup | SR-03 partially fixed at the transport layer |
+| Control protocol | Strict request schema, unknown-field rejection, version negotiation, frame-size cap, correlation ids | No protocol bypass found; resource limits are enforced in the service and daemon (SR-02 fixed) |
+| Unix transport | Mode 0600 socket, peer-UID authentication, private-directory helper, refusal to replace non-socket paths, cleanup | No finding; SR-03 fixed with the daemon's use of the private-directory, live-socket, and stale-socket policy |
+| Unix control daemon | Bounded concurrent accept loop continues after peer rejection; per-connection idle and request read/write deadlines; one shared service mutex held only during dispatch; sanitized bounded log text; no request bodies or member identifiers logged; graceful shutdown removes the socket | No finding; SR-04 fixed (accept loop and timeouts) |
 | Windows transport | Duplex byte-mode pipe, remote-client rejection, protected user-only DACL, peer-user SID check | SR-01 fixed during this review |
 | CI and supply chain | Locked dependencies, `cargo deny`, content hygiene, no secrets in pull-request jobs, SBOM and checksum artifacts | No new finding; signing, provenance, and protected-environment settings remain release gates |
 
@@ -57,15 +59,15 @@ Method:
 | ID | Severity | Finding | Disposition | Owner | Tracking |
 | --- | --- | --- | --- | --- | --- |
 | SR-01 | Low | The Windows named pipe was created with the default security descriptor, so other local users could open a connection and were rejected only after the peer-user token check. | **Fixed** in `b169b08`: the pipe now uses an explicit protected DACL granting full access only to the current process user SID (`D:P(A;;GA;;;<user-sid>)`), with the peer SID check retained as defense in depth and a Windows-only test for SID and descriptor construction. The permissive default did not bypass the peer check; this is defense in depth and removes avoidable cross-user connection attempts. | Maintainer | Fixed; validated by the `windows-latest` CI job |
-| SR-02 | Low | `ControlService` keeps all jobs and events without a quota, and `list_events` returns every event after a sequence with no bound. An authenticated local client can grow memory without limit, and a large event history can exceed the 1 MiB response frame. | **Fixed in the in-memory service.** `JobManager` caps jobs at 1024 (beyond that `create_job` returns `resource_exhausted`) and retains at most 4096 events, dropping oldest first while sequence numbers stay monotonic. `list_events` returns pages of at most 256 events with `next_after_sequence` and `has_more`, and rejects `limit: 0`. Daemon connection/request limits and timeouts remain with SR-04. | Maintainer | #96 |
-| SR-03 | Low | `UnixServer::bind` replaces an existing socket at the path and applies mode 0600 after `bind`. Peer-UID authentication rejects requests from other local users, so this is not an authorization bypass, but placing the socket in a group- or world-writable directory would let another local user pre-create or remove the path. Clients also do not authenticate the server before sending requests. | **Transport primitives fixed.** `UnixServer::bind_private` / `ensure_private_socket_directory` create or validate a real 0700 directory owned by the service user and refuse shared, symlinked, or foreign-owned directories. `UnixClient::connect` verifies the endpoint is a socket owned by the current effective user with no group/other permissions before connecting. The Windows pipe now sets `FILE_FLAG_FIRST_PIPE_INSTANCE`. Remaining: the daemon must call these helpers and centralize its runtime-directory/naming policy; client endpoint trust is documented in the control API spec. | Maintainer | #97 |
-| SR-04 | Low | The transport primitives serve one connection at a time and return `ServeOutcome::PeerRejected`. A daemon accept loop that treats rejection as fatal, or that accepts connections without limits or timeouts, could be disrupted by local connection churn. | **Open** for the daemon integration. The accept loop must continue after rejection and apply connection limits and timeouts. | Maintainer | #96 |
+| SR-02 | Low | `ControlService` keeps all jobs and events without a quota, and `list_events` returns every event after a sequence with no bound. An authenticated local client can grow memory without limit, and a large event history can exceed the 1 MiB response frame. | **Fixed in the service and daemon.** `JobManager` caps jobs at 1024 (beyond that `create_job` returns `resource_exhausted`) and retains at most 4096 events, dropping oldest first while sequence numbers stay monotonic. `list_events` returns pages of at most 256 events with `next_after_sequence` and `has_more`, and rejects `limit: 0`. `openraidd` adds a connection cap (default 16, 1–1024), an idle deadline between requests, a per-request read/write deadline, and a 1 MiB frame limit before dispatch. | Maintainer | #96 fixed |
+| SR-03 | Low | `UnixServer::bind` replaces an existing socket at the path and applies mode 0600 after `bind`. Peer-UID authentication rejects requests from other local users, so this is not an authorization bypass, but placing the socket in a group- or world-writable directory would let another local user pre-create or remove the path. Clients also do not authenticate the server before sending requests. | **Fixed.** `UnixServer::bind_private` / `ensure_private_socket_directory` create or validate a real 0700 directory owned by the service user and refuse shared, symlinked, or foreign-owned directories. `openraidd` binds only through that path, probes an existing socket, refuses startup when a live listener is present (confirming a transient macOS connect with a second connection), replaces only a stale socket file, and removes the socket on clean shutdown. `UnixClient::connect` verifies the endpoint is a socket owned by the current effective user with no group/other permissions before connecting. The Windows pipe uses `FILE_FLAG_FIRST_PIPE_INSTANCE`; the Windows daemon host is still pending. Client endpoint trust is documented in the control API spec and `docs/openraidd.md`. | Maintainer | #97 fixed |
+| SR-04 | Low | The transport primitives serve one connection at a time and return `ServeOutcome::PeerRejected`. A daemon accept loop that treats rejection as fatal, or that accepts connections without limits or timeouts, could be disrupted by local connection churn. | **Fixed for the Unix control daemon.** `openraidd` continues accepting after `AcceptOutcome::PeerRejected`, malformed frames, and timeouts; backs off accept errors up to one second; serves at most `max_connections` concurrent workers with one shared service mutex held only during dispatch; applies sliced idle and per-request deadlines; sanitizes and bounds log text; and stops within the shutdown grace period. Tests cover concurrent clients, limit rejection/recovery, request and idle timeouts, invalid frames, and `PeerRejected` continuation. | Maintainer | #96 fixed |
 
 No Critical or High findings were identified in the reviewed software-only scope. Findings are defense-in-depth, robustness, or daemon-integration hardening; none is a demonstrated bypass of authentication, plan validation, or storage-safety rules.
 
 ### Observations without a finding
 
-- Malformed control requests return a parser message (including field or variant names) to the authenticated caller. No logging surface exists yet. If the daemon later logs these messages, error text should be bounded and sanitized first; this is part of #96.
+- Malformed control requests return a parser message (including field or variant names) to the authenticated caller. The daemon logs such text only through `sanitize_log_text` (control characters replaced, 512-character cap, truncation marker); request bodies, job payloads, credentials, and member identifiers are not logged.
 - Support-report redaction is best-effort across free text. It reduces accidental disclosure in copied diagnostics but does not replace reviewing a report before sharing it.
 - The Windows peer check resolves the client PID to a process token. A same-user process is already permitted, and a different user gaining access through PID reuse is not plausible without controlling a process in the server user's session; the explicit DACL makes that path unnecessary anyway.
 
@@ -83,10 +85,25 @@ No Critical or High findings were identified in the reviewed software-only scope
 - [x] Every implemented parser has a fuzz target and malformed-input regression tests (ODF decode/reseal, control inputs, control protocol).
 - [x] Every destructive operation in the plan/apply layer has identity preconditions, protection checks, and a fail-closed path.
 - [ ] Every crash/fault interleaving required by the write-intent design has a simulator test or is explicitly open; journal implementation is still pending.
-- [x] Implemented privilege boundaries use least privilege and peer identity checks; daemon lifecycle hardening is tracked in #96 and #97.
+- [x] Implemented privilege boundaries use least privilege and peer identity checks; Unix control daemon lifecycle hardening (accept loop, limits, timeouts, private socket directory, sanitized logging) is implemented and tested.
 - [x] CI and release tooling keep secrets out of pull-request jobs and repository content; no signing credential is configured.
 - [ ] Release artifacts are built from locked sources, signed in a protected environment, and verified before publication; tooling exists, but signing keys, protected settings, and packages do not.
-- [x] Open findings have a severity, an owner, and a tracking issue (#96, #97).
+- [x] Open findings have a severity, an owner, and a tracking issue; SR-01 through SR-04 are fixed in the reviewed software-only scope.
+
+## SEC-REVIEW-001 addendum: Unix control daemon (2027-01-01)
+
+**Scope:** `crates/openraid-control/src/daemon.rs`, `src/bin/openraidd.rs`, the new `UnixServer::accept_timeout` / `wait_readable` helpers in `src/unix.rs`, and `tests/daemon.rs`. This addendum closes the daemon-integration items left open by SR-02, SR-03, and SR-04.
+
+Reviewed:
+
+- **Endpoint policy:** binds only through the private-directory helper; refuses shared/symlinked/foreign-owned parents; probes existing endpoints; does not steal a live socket; replaces only a stale socket; removes the socket on clean shutdown; clients still verify ownership and mode.
+- **Accept loop and concurrency:** continues after peer-UID rejection and accept errors; backs off rather than busy-looping; caps concurrent connections; closes over-limit connections without disturbing active ones; one shared `ControlService` mutex is held only during request dispatch.
+- **Deadlines and framing:** one idle deadline between requests, one overall read deadline and one overall write deadline per request; sliced waits so shutdown is observed promptly; near-zero timeout slices are rounded up to 1 ms (observed macOS `EINVAL` otherwise); the 1 MiB frame limit is enforced before dispatch.
+- **Logging:** lifecycle and protocol-error text goes through `sanitize_log_text`; no request bodies, job payloads, credentials, or member identifiers are logged; `--quiet` disables lifecycle events.
+- **Shutdown:** `SIGINT`/`SIGTERM` stop acceptance, abort in-flight I/O promptly, wait for workers within the grace period, remove the socket, and exit 0.
+- **Evidence:** 2 unit tests and 11 integration tests in `openraid-control`, including concurrency, limit rejection/recovery, idle and request timeouts, invalid frames, shared-directory refusal, live-socket refusal, stale-socket replacement, the compiled `openraidd` + `openraidctl` pair, and `SIGTERM` shutdown. The daemon suite was stress-run 40 times in parallel with no failures on macOS.
+
+Outcome: SR-02, SR-03, and SR-04 are fixed in this scope. No new findings. Residual limitations are tracked outside the finding register: jobs/events are in memory and lost on restart; the Windows named-pipe daemon host and service integration are pending (#68/#82); the daemon is not a privileged storage service and does not expose arrays.
 
 ## SEC-REVIEW-002: macOS DriverKit adapter design review (2027-01-01)
 
@@ -114,7 +131,7 @@ No Critical or High findings were identified in the design. DR-01 is a distribut
 
 ## Next review gates
 
-- Entry to the platform-adapter phase: review the daemon/service, socket/named-pipe lifecycle, audit log, and privilege separation before any write-capable platform adapter is built.
+- Entry to the platform-adapter phase: review the Windows named-pipe daemon host/service integration, the privileged storage service, audit log, and privilege separation before any write-capable platform adapter is built. The Unix control daemon is covered by the addendum above.
 - Before public beta and 1.0: review drivers and installers, update/notification paths, signing infrastructure, lab evidence, and closure of all Critical/High findings.
 
 The triggers and cadence in [`threat-model.md`](threat-model.md) apply.

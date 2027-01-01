@@ -47,16 +47,16 @@
 ## Control API and clients
 
 - Control API v1 currently exposes job methods only. Capability discovery reports `plan_apply: false` and `inspection: false`; inventory, inspection, plan/apply, confirmations, and audit methods are not implemented.
-- There is no daemon that listens on a socket or named pipe. The Unix socket and Windows named-pipe transports and the in-process job service are library primitives.
-- Transport primitives serve one connection at a time and provide no reconnection, concurrency, or streaming event subscription. Job/event resource quotas and event pagination are open findings tracked by issue #96.
-- Clients trust the local endpoint location. A private daemon socket directory, Windows pipe first-instance policy, and documented client endpoint trust are tracked by issue #97.
+- A Unix control daemon (`openraidd`) serves the job/event API over a private Unix-domain socket with a bounded concurrent accept loop, connection and request deadlines, and graceful shutdown (see [`openraidd.md`](openraidd.md)). There is no Windows named-pipe daemon host yet; the Windows transport remains a library primitive, and Windows service integration is tracked by #68 and #82. No service installer or systemd/launchd unit exists.
+- The daemon keeps jobs and events in memory only; a restart loses them. There is no request persistence/deduplication, reconnection, streaming event subscription, or daemon checkpoint store. Job/event resource quotas (1024 jobs, 4096 events) and 256-event pagination are enforced.
+- Clients trust the local endpoint location. `openraidd` creates or validates a private 0700 parent directory, refuses shared or symlinked directories, refuses to replace a live socket, and removes the socket on clean shutdown; `openraidctl` verifies socket ownership and mode. Client endpoint trust is documented in [`specs/control-api.md`](../specs/control-api.md) and [`openraidd.md`](openraidd.md). The Windows pipe uses a current-user-only DACL and first-instance flag.
 - The generated Python client supports Unix-domain sockets only; a Windows named-pipe transport for Python is not generated. The Rust client supports both.
-- There is no request persistence/deduplication, timeout policy, or network transport. The control surface is local-only by design.
+- There is no request persistence/deduplication or network transport. The control surface is local-only by design; the Unix daemon applies idle/request/write timeouts and a per-connection limit.
 
 ## Security and supply chain
 
-- The [security review record](security-review.md) covers the implemented software-only components only. The platform-layer review for the daemon, adapters, drivers, installers, update paths, and signing infrastructure is pending because those components do not exist.
-- SR-02, SR-03, and SR-04 remain open for the daemon integration; no Critical or High findings were identified in the reviewed scope.
+- The [security review record](security-review.md) covers the implemented software-only components, including the Unix control daemon and its logging. The platform-layer review for the storage adapters, drivers, installers, update paths, and signing infrastructure is pending because those components do not exist; the Windows named-pipe daemon host is also still pending service integration.
+- SR-01 through SR-04 are fixed in the reviewed scope; no Critical or High findings were identified.
 - There is no auto-update feature, telemetry, or notification/email integration. Update and notification paths are out of scope until designed and reviewed.
 - Branch protection, tag protection, and the protected release environment are maintainer repository settings that are not represented in source control and are not yet verified as enabled.
 

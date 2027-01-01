@@ -5,9 +5,54 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::ControlService;
 use crate::transport::{ClientTransport, ServeOutcome, TransportError, read_frame, write_frame};
+
+/// Result of waiting for one incoming connection on a [`UnixServer`].
+#[derive(Debug)]
+pub enum AcceptOutcome {
+    /// A peer connected and its UID matched the allowed UID.
+    Connection(UnixStream),
+    /// A peer connected but its UID did not match; the connection was closed.
+    PeerRejected,
+    /// No peer connected within the timeout.
+    Timeout,
+}
+
+/// Wait until `stream` has data, an end-of-file, or an error, up to `timeout`.
+///
+/// Returns `Ok(true)` when the caller should read (or accept a close), and
+/// `Ok(false)` on timeout or interruption. This gives a daemon a bounded wait
+/// so it can check a shutdown flag or an idle deadline without blocking
+/// forever on a silent peer.
+pub fn wait_readable(stream: &UnixStream, timeout: Duration) -> io::Result<bool> {
+    let mut descriptor = libc::pollfd {
+        fd: stream.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let timeout_ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+    let result = unsafe { libc::poll(&mut descriptor, 1, timeout_ms) };
+    if result < 0 {
+        let error = io::Error::last_os_error();
+        if error.kind() == io::ErrorKind::Interrupted {
+            return Ok(false);
+        }
+        return Err(error);
+    }
+    if result == 0 {
+        return Ok(false);
+    }
+    if descriptor.revents & libc::POLLNVAL != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "poll reported an invalid socket descriptor",
+        ));
+    }
+    Ok(descriptor.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0)
+}
 
 /// Create (if missing) or validate a private socket directory.
 ///
@@ -103,6 +148,28 @@ impl UnixServer {
         })
     }
 
+    /// Bind a new socket at `path`, refusing if any filesystem entry already
+    /// exists there. The socket is set to mode 0600.
+    ///
+    /// Unlike [`UnixServer::bind`], this never removes or replaces an existing
+    /// socket. A daemon uses it after cleaning up a confirmed stale socket so
+    /// a concurrent startup cannot unlink another live instance's endpoint.
+    pub fn bind_new(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        let listener = UnixListener::bind(&path)?;
+        if let Err(error) = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+        {
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
+        let allowed_uid = unsafe { libc::geteuid() };
+        Ok(Self {
+            listener,
+            path,
+            allowed_uid,
+        })
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -146,6 +213,54 @@ impl UnixServer {
                     return Ok(ServeOutcome::Served);
                 }
             }
+        }
+    }
+
+    /// Wait up to `timeout` for one connection and authenticate its peer UID.
+    ///
+    /// A peer with a different UID is closed and reported as
+    /// [`AcceptOutcome::PeerRejected`]; it is not an error. A daemon accept
+    /// loop must keep accepting after a rejection. The returned stream is
+    /// owned by the caller and is not served here; the caller applies its own
+    /// connection limits, framing, and deadlines.
+    pub fn accept_timeout(&self, timeout: Duration) -> io::Result<AcceptOutcome> {
+        let mut descriptor = libc::pollfd {
+            fd: self.listener.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let timeout_ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+        let result = unsafe { libc::poll(&mut descriptor, 1, timeout_ms) };
+        if result < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::Interrupted {
+                return Ok(AcceptOutcome::Timeout);
+            }
+            return Err(error);
+        }
+        if result == 0 {
+            return Ok(AcceptOutcome::Timeout);
+        }
+        if descriptor.revents & libc::POLLNVAL != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "poll reported an invalid listener descriptor",
+            ));
+        }
+        if descriptor.revents & (libc::POLLIN | libc::POLLERR | libc::POLLHUP) == 0 {
+            return Ok(AcceptOutcome::Timeout);
+        }
+        match self.listener.accept() {
+            Ok((stream, _address)) => {
+                let peer_uid = peer_uid(&stream)?;
+                if peer_uid != self.allowed_uid {
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    return Ok(AcceptOutcome::PeerRejected);
+                }
+                Ok(AcceptOutcome::Connection(stream))
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(AcceptOutcome::Timeout),
+            Err(error) => Err(error),
         }
     }
 }

@@ -4,7 +4,8 @@
 //! codes, version negotiation, capability discovery, and a service that
 //! exposes the portable job manager. Local socket/named-pipe transports,
 //! peer authentication, and generated client stubs are separate platform work
-//! tracked under the control API issue.
+//! tracked under the control API issue. On Unix it also provides the
+//! [`daemon`] accept-loop implementation and the `openraidd` binary.
 
 use openraid_jobs::{
     Job, JobError, JobEvent, JobEventKind, JobId, JobKind, JobManager, JobSpec, JobState, Throttle,
@@ -18,6 +19,8 @@ pub const PROTOCOL: &str = "openraid-control";
 /// Maximum number of events returned by one `list_events` request.
 pub const MAX_EVENT_PAGE: usize = 256;
 
+#[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
+pub mod daemon;
 mod transport;
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
 mod unix;
@@ -29,7 +32,9 @@ pub use transport::{
     TransportError, encode_frame, read_frame, write_frame,
 };
 #[cfg(all(unix, any(target_os = "linux", target_os = "macos")))]
-pub use unix::{UnixClient, UnixServer, ensure_private_socket_directory};
+pub use unix::{
+    AcceptOutcome, UnixClient, UnixServer, ensure_private_socket_directory, wait_readable,
+};
 #[cfg(windows)]
 pub use windows::{WindowsClient, WindowsServer};
 

@@ -8,7 +8,7 @@ Every push to `main` and every pull request runs these jobs. Names are the GitHu
 
 | Required check | What it runs | What it proves |
 | --- | --- | --- |
-| **Rust format, lint, and tests** | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` | Formatting, warnings, the full stable-Rust unit/vector/property suite, the simulator tests, and the deterministic mutation smoke tests |
+| **Rust format, lint, and tests** | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` | Formatting, warnings, the full stable-Rust unit/vector/property suite, the simulator tests, the deterministic mutation smoke tests, and the Unix control daemon accept-loop/endpoint tests |
 | **Content hygiene** | `python3 tools/ci/content_hygiene.py` | No executable or other binary content outside the small fuzz seed fixtures, no credential-like material or host paths, and no secret-bearing file names |
 | **Dependency policy** | `cargo deny check` using `deny.toml` | Allowed licences only, no known advisories or yanked crates, crates.io as the only source, no git dependencies, and no wildcard requirements |
 | **Miri** | `cargo +nightly miri test -p openraid-core` with filesystem isolation disabled so vector tests can read committed files | The portable core tests run under the Miri interpreter; bulk vector and mutation sweeps are gated under `cfg(miri)` and run in the normal test job |
