@@ -17,7 +17,7 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use openraid_core::{ArrayPhase, Geometry, GeometryError, MemberState};
+use openraid_core::{ArrayPhase, Geometry, GeometryError, MemberState, RaidLevel, crc32c};
 use sha256::sha256;
 
 pub type Uuid = [u8; 16];
@@ -89,6 +89,17 @@ fn phase_code(phase: ArrayPhase) -> u8 {
     }
 }
 
+fn phase_from_code(code: u8) -> Option<ArrayPhase> {
+    match code {
+        0 => Some(ArrayPhase::Importing),
+        1 => Some(ArrayPhase::Clean),
+        2 => Some(ArrayPhase::Degraded),
+        3 => Some(ArrayPhase::Rebuilding),
+        4 => Some(ArrayPhase::Failed),
+        _ => None,
+    }
+}
+
 fn member_state_code(state: MemberState) -> u8 {
     match state {
         MemberState::InSync => 0,
@@ -97,6 +108,71 @@ fn member_state_code(state: MemberState) -> u8 {
         MemberState::Quarantined => 3,
         MemberState::Stale => 4,
     }
+}
+
+fn member_state_from_code(code: u8) -> Option<MemberState> {
+    match code {
+        0 => Some(MemberState::InSync),
+        1 => Some(MemberState::Rebuilding),
+        2 => Some(MemberState::Missing),
+        3 => Some(MemberState::Quarantined),
+        4 => Some(MemberState::Stale),
+        _ => None,
+    }
+}
+
+fn read_u8(bytes: &[u8], cursor: &mut usize) -> Result<u8, PlanError> {
+    let value = *bytes.get(*cursor).ok_or(PlanError::CorruptState)?;
+    *cursor += 1;
+    Ok(value)
+}
+
+fn read_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16, PlanError> {
+    let mut raw = [0u8; 2];
+    let end = cursor.checked_add(2).ok_or(PlanError::CorruptState)?;
+    raw.copy_from_slice(bytes.get(*cursor..end).ok_or(PlanError::CorruptState)?);
+    *cursor = end;
+    Ok(u16::from_le_bytes(raw))
+}
+
+fn read_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32, PlanError> {
+    let mut raw = [0u8; 4];
+    let end = cursor.checked_add(4).ok_or(PlanError::CorruptState)?;
+    raw.copy_from_slice(bytes.get(*cursor..end).ok_or(PlanError::CorruptState)?);
+    *cursor = end;
+    Ok(u32::from_le_bytes(raw))
+}
+
+fn read_u64(bytes: &[u8], cursor: &mut usize) -> Result<u64, PlanError> {
+    let mut raw = [0u8; 8];
+    let end = cursor.checked_add(8).ok_or(PlanError::CorruptState)?;
+    raw.copy_from_slice(bytes.get(*cursor..end).ok_or(PlanError::CorruptState)?);
+    *cursor = end;
+    Ok(u64::from_le_bytes(raw))
+}
+
+fn read_fixed<const N: usize>(bytes: &[u8], cursor: &mut usize) -> Result<[u8; N], PlanError> {
+    let end = cursor.checked_add(N).ok_or(PlanError::CorruptState)?;
+    let slice = bytes.get(*cursor..end).ok_or(PlanError::CorruptState)?;
+    let mut value = [0u8; N];
+    value.copy_from_slice(slice);
+    *cursor = end;
+    Ok(value)
+}
+
+fn read_member_snapshot(bytes: &[u8], cursor: &mut usize) -> Result<MemberSnapshot, PlanError> {
+    let member_uuid = read_fixed::<16>(bytes, cursor)?;
+    let device_fingerprint = read_fixed::<32>(bytes, cursor)?;
+    let member_blocks = read_u64(bytes, cursor)?;
+    let state = member_state_from_code(read_u8(bytes, cursor)?).ok_or(PlanError::CorruptState)?;
+    let generation = read_u64(bytes, cursor)?;
+    Ok(MemberSnapshot {
+        member_uuid,
+        device_fingerprint,
+        member_blocks,
+        state,
+        generation,
+    })
 }
 
 /// Stable identity of one member.
@@ -143,6 +219,9 @@ pub struct ArraySnapshot {
     pub geometry: Geometry,
     pub phase: ArrayPhase,
     pub degraded_writes_enabled: bool,
+    /// When true, destructive array operations require an explicit
+    /// unprotect plan/apply approval first.
+    pub protected: bool,
     pub generation: u64,
     /// Members in physical member order; this order is part of mapping.
     pub members: Vec<MemberSnapshot>,
@@ -175,6 +254,7 @@ impl WorldSnapshot {
             encoder.geometry(&array.geometry);
             encoder.u8(phase_code(array.phase));
             encoder.bool(array.degraded_writes_enabled);
+            encoder.bool(array.protected);
             encoder.u64(array.generation);
             encoder.u32(u32::try_from(array.members.len()).unwrap_or(u32::MAX));
             for member in &array.members {
@@ -200,6 +280,129 @@ impl WorldSnapshot {
             encoder.u64(member.generation);
         }
         sha256(&encoder.bytes)
+    }
+
+    /// Serialize the complete world snapshot, including array protection,
+    /// for persistent daemon storage. The encoding is versioned and protected
+    /// by a trailing CRC32C.
+    pub fn encode_state(&self) -> Vec<u8> {
+        let mut encoder = Encoder::new();
+        encoder.bytes(b"OPENRAID-WORLD");
+        encoder.u8(1);
+        encoder.u64(self.revision);
+        let mut arrays: Vec<&ArraySnapshot> = self.arrays.iter().collect();
+        arrays.sort_by_key(|left| left.array_uuid);
+        encoder.u32(u32::try_from(arrays.len()).unwrap_or(u32::MAX));
+        for array in arrays {
+            encoder.bytes(&array.array_uuid);
+            encoder.geometry(&array.geometry);
+            encoder.u8(phase_code(array.phase));
+            encoder.bool(array.degraded_writes_enabled);
+            encoder.bool(array.protected);
+            encoder.u64(array.generation);
+            encoder.u32(u32::try_from(array.members.len()).unwrap_or(u32::MAX));
+            for member in &array.members {
+                encoder.bytes(&member.member_uuid);
+                encoder.bytes(&member.device_fingerprint);
+                encoder.u64(member.member_blocks);
+                encoder.u8(member_state_code(member.state));
+                encoder.u64(member.generation);
+            }
+        }
+        let mut unassigned: Vec<&MemberSnapshot> = self.unassigned_members.iter().collect();
+        unassigned.sort_by(|left, right| {
+            (left.member_uuid, left.device_fingerprint)
+                .cmp(&(right.member_uuid, right.device_fingerprint))
+        });
+        encoder.u32(u32::try_from(unassigned.len()).unwrap_or(u32::MAX));
+        for member in unassigned {
+            encoder.bytes(&member.member_uuid);
+            encoder.bytes(&member.device_fingerprint);
+            encoder.u64(member.member_blocks);
+            encoder.u8(member_state_code(member.state));
+            encoder.u64(member.generation);
+        }
+        let checksum = crc32c(&encoder.bytes);
+        encoder.u32(checksum);
+        encoder.bytes
+    }
+
+    /// Decode a world snapshot produced by [`Self::encode_state`].
+    pub fn decode_state(bytes: &[u8]) -> Result<Self, PlanError> {
+        let payload_end = bytes.len().checked_sub(4).ok_or(PlanError::CorruptState)?;
+        let mut checksum_raw = [0u8; 4];
+        checksum_raw.copy_from_slice(&bytes[payload_end..]);
+        if u32::from_le_bytes(checksum_raw) != crc32c(&bytes[..payload_end]) {
+            return Err(PlanError::CorruptState);
+        }
+        let mut cursor = 0usize;
+        if read_fixed::<14>(bytes, &mut cursor)? != *b"OPENRAID-WORLD" {
+            return Err(PlanError::CorruptState);
+        }
+        if read_u8(bytes, &mut cursor)? != 1 {
+            return Err(PlanError::CorruptState);
+        }
+        let revision = read_u64(bytes, &mut cursor)?;
+        let array_count = read_u32(bytes, &mut cursor)? as usize;
+        if array_count > bytes.len() {
+            return Err(PlanError::CorruptState);
+        }
+        let mut arrays = Vec::with_capacity(array_count);
+        for _ in 0..array_count {
+            let array_uuid = read_fixed::<16>(bytes, &mut cursor)?;
+            let level = read_u8(bytes, &mut cursor)?;
+            let members = read_u16(bytes, &mut cursor)?;
+            let stripe_blocks = read_u32(bytes, &mut cursor)?;
+            let level = RaidLevel::from_code(level).ok_or(PlanError::CorruptState)?;
+            let geometry = Geometry::new(level, members, stripe_blocks)
+                .map_err(|_| PlanError::CorruptState)?;
+            let phase =
+                phase_from_code(read_u8(bytes, &mut cursor)?).ok_or(PlanError::CorruptState)?;
+            let degraded_writes_enabled = match read_u8(bytes, &mut cursor)? {
+                0 => false,
+                1 => true,
+                _ => return Err(PlanError::CorruptState),
+            };
+            let protected = match read_u8(bytes, &mut cursor)? {
+                0 => false,
+                1 => true,
+                _ => return Err(PlanError::CorruptState),
+            };
+            let generation = read_u64(bytes, &mut cursor)?;
+            let member_count = read_u32(bytes, &mut cursor)? as usize;
+            if member_count > bytes.len() {
+                return Err(PlanError::CorruptState);
+            }
+            let mut array_members = Vec::with_capacity(member_count);
+            for _ in 0..member_count {
+                array_members.push(read_member_snapshot(bytes, &mut cursor)?);
+            }
+            arrays.push(ArraySnapshot {
+                array_uuid,
+                geometry,
+                phase,
+                degraded_writes_enabled,
+                protected,
+                generation,
+                members: array_members,
+            });
+        }
+        let unassigned_count = read_u32(bytes, &mut cursor)? as usize;
+        if unassigned_count > bytes.len() {
+            return Err(PlanError::CorruptState);
+        }
+        let mut unassigned_members = Vec::with_capacity(unassigned_count);
+        for _ in 0..unassigned_count {
+            unassigned_members.push(read_member_snapshot(bytes, &mut cursor)?);
+        }
+        if cursor != payload_end {
+            return Err(PlanError::CorruptState);
+        }
+        Ok(Self {
+            arrays,
+            unassigned_members,
+            revision,
+        })
     }
 }
 
@@ -230,6 +433,10 @@ pub enum PlanRequest {
     QuickZeroDevice {
         member: MemberIdentity,
     },
+    SetProtection {
+        array_uuid: Uuid,
+        protected: bool,
+    },
 }
 
 /// Resolved mutation stored in a plan.
@@ -258,6 +465,10 @@ pub enum PlanOperation {
     },
     QuickZeroDevice {
         member: MemberIdentity,
+    },
+    SetProtection {
+        array_uuid: Uuid,
+        protected: bool,
     },
 }
 
@@ -304,6 +515,10 @@ pub enum PlanWarning {
     OdfMetadataWillBeClearedByQuickZero,
     /// The operation is not a secure erase.
     NotSecureErase,
+    /// The volume protection flag will be enabled.
+    ProtectionWillBeEnabled,
+    /// The volume protection flag will be disabled (explicit unlock).
+    ProtectionWillBeDisabled,
 }
 
 /// Observed state of a member included in the plan.
@@ -368,8 +583,10 @@ pub enum PlanError {
     GeometryMemberMismatch,
     Geometry(GeometryError),
     InvalidArrayState,
+    ArrayProtected,
     ArithmeticOverflow,
     InvalidConfirmationLifetime,
+    CorruptState,
 }
 
 /// Short-lived confirmation bound to one plan digest.
@@ -619,6 +836,9 @@ fn create_plan(request: &PlanRequest, world: &WorldSnapshot) -> Result<Plan, Pla
         }
         PlanRequest::DeleteArray { array_uuid } => {
             let array = find_array(world, array_uuid).ok_or(PlanError::ArrayNotFound)?;
+            if array.protected {
+                return Err(PlanError::ArrayProtected);
+            }
             validate_array_shape(array)?;
             let mut observations = Vec::new();
             let mut ranges = Vec::new();
@@ -652,6 +872,9 @@ fn create_plan(request: &PlanRequest, world: &WorldSnapshot) -> Result<Plan, Pla
         }
         PlanRequest::EraseVolume { array_uuid } => {
             let array = find_array(world, array_uuid).ok_or(PlanError::ArrayNotFound)?;
+            if array.protected {
+                return Err(PlanError::ArrayProtected);
+            }
             validate_array_shape(array)?;
             if array.phase != ArrayPhase::Clean
                 || array
@@ -765,6 +988,31 @@ fn create_plan(request: &PlanRequest, world: &WorldSnapshot) -> Result<Plan, Pla
                 None,
             )
         }
+        PlanRequest::SetProtection {
+            array_uuid,
+            protected,
+        } => {
+            let array = find_array(world, array_uuid).ok_or(PlanError::ArrayNotFound)?;
+            validate_array_shape(array)?;
+            if array.protected == *protected {
+                return Err(PlanError::InvalidArrayState);
+            }
+            let warning = if *protected {
+                PlanWarning::ProtectionWillBeEnabled
+            } else {
+                PlanWarning::ProtectionWillBeDisabled
+            };
+            (
+                PlanOperation::SetProtection {
+                    array_uuid: *array_uuid,
+                    protected: *protected,
+                },
+                observations(array),
+                Vec::new(),
+                vec![warning],
+                None,
+            )
+        }
     };
 
     let mut plan = Plan {
@@ -798,6 +1046,8 @@ fn encode_warning(encoder: &mut Encoder, warning: PlanWarning) {
         PlanWarning::DeviceDataWillBeOverwritten => encoder.u8(8),
         PlanWarning::OdfMetadataWillBeClearedByQuickZero => encoder.u8(9),
         PlanWarning::NotSecureErase => encoder.u8(10),
+        PlanWarning::ProtectionWillBeEnabled => encoder.u8(11),
+        PlanWarning::ProtectionWillBeDisabled => encoder.u8(12),
     }
 }
 
@@ -846,6 +1096,14 @@ fn compute_plan_digest(plan: &Plan) -> [u8; 32] {
         PlanOperation::QuickZeroDevice { member } => {
             encoder.u8(7);
             encoder.identity(member);
+        }
+        PlanOperation::SetProtection {
+            array_uuid,
+            protected,
+        } => {
+            encoder.u8(8);
+            encoder.bytes(array_uuid);
+            encoder.bool(*protected);
         }
     }
     match plan.capacity_blocks {
@@ -910,6 +1168,13 @@ fn request_from_operation(operation: &PlanOperation) -> PlanRequest {
         PlanOperation::QuickZeroDevice { member } => {
             PlanRequest::QuickZeroDevice { member: *member }
         }
+        PlanOperation::SetProtection {
+            array_uuid,
+            protected,
+        } => PlanRequest::SetProtection {
+            array_uuid: *array_uuid,
+            protected: *protected,
+        },
     }
 }
 
@@ -942,6 +1207,7 @@ fn apply_operation(operation: &PlanOperation, world: &mut WorldSnapshot) -> Resu
                 geometry: *geometry,
                 phase: ArrayPhase::Clean,
                 degraded_writes_enabled: false,
+                protected: false,
                 generation: 1,
                 members: new_members,
             });
@@ -991,6 +1257,18 @@ fn apply_operation(operation: &PlanOperation, world: &mut WorldSnapshot) -> Resu
                 .find(|snapshot| snapshot.identity() == *member)
                 .ok_or(ApplyError::PlanMismatch)?;
             target.generation = 0;
+            Ok(())
+        }
+        PlanOperation::SetProtection {
+            array_uuid,
+            protected,
+        } => {
+            let array = world
+                .arrays
+                .iter_mut()
+                .find(|array| &array.array_uuid == array_uuid)
+                .ok_or(ApplyError::PlanMismatch)?;
+            array.protected = *protected;
             Ok(())
         }
     }

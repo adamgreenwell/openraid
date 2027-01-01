@@ -12,7 +12,7 @@ The engine is pure and deterministic. Time is supplied by the caller as seconds 
 
 `WorldSnapshot` contains:
 
-- `arrays`: existing arrays, each with `array_uuid`, `Geometry`, `ArrayPhase`, `degraded_writes_enabled`, a metadata `generation`, and `members` in physical member order;
+- `arrays`: existing arrays, each with `array_uuid`, `Geometry`, `ArrayPhase`, `degraded_writes_enabled`, a persistent `protected` flag, a metadata `generation`, and `members` in physical member order;
 - `unassigned_members`: observed members not currently belonging to an array;
 - `revision`: a monotonic counter incremented by every applied mutation.
 
@@ -20,7 +20,7 @@ Each member snapshot records `member_uuid`, `device_fingerprint`, `member_blocks
 
 ### State digest
 
-`WorldSnapshot::digest()` is SHA-256 over a canonical encoding with domain separator `OPENRAID-STATE`, version byte `1`, revision, arrays sorted by `array_uuid` (members kept in physical order), and unassigned members sorted by `(member_uuid, device_fingerprint)`. Array order and unassigned-member order are therefore not significant, while member order within an array is significant because it affects mapping.
+`WorldSnapshot::digest()` is SHA-256 over a canonical encoding with domain separator `OPENRAID-STATE`, version byte `1`, revision, arrays sorted by `array_uuid` (members kept in physical order), each array's `protected` flag, and unassigned members sorted by `(member_uuid, device_fingerprint)`. Array order and unassigned-member order are therefore not significant, while member order within an array is significant because it affects mapping.
 
 The revision is included so that an operation that does not change modeled structure or flags, such as erasing data blocks, still invalidates old plans after it is applied.
 
@@ -36,10 +36,15 @@ Supported plan requests in v1:
 | `SetDegradedWrites { array_uuid, enabled }` | Array exists. Enabling requires phase `Degraded` or `Rebuilding` and the override currently off. Disabling requires the override currently on. | None | When enabling: `ExplicitDegradedWrites` and `DegradedArray`; none when disabling |
 | `CertifyDevice { member }` / `ZeroDevice { member }` | Member is unassigned, present (`InSync`), has valid ODF capacity, and is not part of any array | Whole device: blocks `0..N` (absolute member blocks) | `DeviceDataWillBeOverwritten`, `NotSecureErase` |
 | `QuickZeroDevice { member }` | Same as above | ODF metadata blocks `0..16` and `N-16..N` (absolute member blocks) | `OdfMetadataWillBeClearedByQuickZero`, `NotSecureErase` |
+| `SetProtection { array_uuid, protected }` | Array exists; the requested value differs from the current flag (no-op changes are refused) | None | `ProtectionWillBeEnabled` or `ProtectionWillBeDisabled` |
 
 Plans include an observation for every involved member: identity, state, observed generation, and capacity. `capacity_blocks` is the logical usable capacity for `CreateArray` and `None` for other operations.
 
 Adding or removing a member, scheduling jobs, and formatting a filesystem are not part of this v1 operation set. They will be separate requests with their own precondition analysis and affected-range rules. Maintenance execution itself is defined in [`maintenance-jobs.md`](maintenance-jobs.md).
+
+### Volume protection
+
+An array with `protected = true` refuses `DeleteArray` and `EraseVolume` with `ArrayProtected`. Disabling protection requires an explicit `SetProtection { protected: false }` plan and a valid digest-bound confirmation; the unlock is recorded in the audit log. Future destructive operations (including member removal and array delete/erase variants) must perform the same check. No-op protection changes are refused as `InvalidArrayState`.
 
 Affected ranges use **absolute member-block coordinates** for this engine, matching ODF metadata and data-area boundaries. `AffectedArea` values are `Metadata`, `DataArea`, and `WholeDevice`. This is distinct from the data-area-relative mapping coordinates in [`raid-semantics.md`](raid-semantics.md).
 
@@ -77,6 +82,7 @@ Nothing is mutated on any failure. The expiry instant itself is valid. A plan/co
 - **EraseVolume:** data content is not modeled; the world structure is unchanged apart from the revision bump.
 - **SetDegradedWrites:** the array's flag is set to the requested value.
 - **CertifyDevice / ZeroDevice / QuickZeroDevice:** the target unassigned member's observed generation is reset to `0`; it remains unassigned and arrays are unchanged. The revision bump records the maintenance.
+- **SetProtection:** the array's `protected` flag is set to the requested value.
 
 ## Audit log
 
@@ -91,7 +97,7 @@ Every successful apply appends exactly one entry. The in-memory engine cannot pr
 
 ## Error codes
 
-`PlanError`: `EmptyArrayUuid`, `InvalidMemberIdentity`, `DuplicateMemberIdentity`, `ArrayAlreadyExists`, `ArrayNotFound`, `MemberNotAvailable`, `MemberCapacityTooSmall`, `UnequalMemberCapacity`, `GeometryMemberMismatch`, `Geometry(GeometryError)`, `InvalidArrayState`, `ArithmeticOverflow`, `InvalidConfirmationLifetime`.
+`PlanError`: `EmptyArrayUuid`, `InvalidMemberIdentity`, `DuplicateMemberIdentity`, `ArrayAlreadyExists`, `ArrayNotFound`, `MemberNotAvailable`, `MemberCapacityTooSmall`, `UnequalMemberCapacity`, `GeometryMemberMismatch`, `Geometry(GeometryError)`, `InvalidArrayState`, `ArrayProtected`, `ArithmeticOverflow`, `InvalidConfirmationLifetime`, `CorruptState`.
 
 `ApplyError`: `PlanTampered`, `ConfirmationDigestMismatch`, `ConfirmationNotYetValid`, `ConfirmationExpired`, `InvalidConfirmation`, `StaleState`, `PlanError(PlanError)`, `PlanMismatch`, `AuditOverflow`.
 
@@ -102,6 +108,7 @@ Every successful apply appends exactly one entry. The in-memory engine cannot pr
 - Tampering with a plan after confirmation fails digest verification; forging a plan with a recomputed digest still fails regeneration from current state.
 - Confirmations are short-lived and single-use in practice because every apply bumps the revision.
 - The audit entry ties actor and timestamp to plan digest and the before/after state digests.
+- A protected volume cannot be deleted or erased (or have members removed once that operation exists) without a separately reviewed unlock plan and short-lived confirmation.
 - The engine never claims that a plan was executed on storage; that is the adapter's responsibility.
 
 ## Limitations and future work
@@ -109,11 +116,16 @@ Every successful apply appends exactly one entry. The in-memory engine cannot pr
 - No device I/O, control transport, authentication, or authorization is defined here. The control API must authenticate the actor and authorize the request.
 - `WorldSnapshot` is modeled state, not a substitute for validating actual superblocks and member identities at execution time. Adapters must re-verify hardware identity and capacity before writing and must abort on any mismatch.
 - Add/remove member, job scheduling, maintenance execution, filesystem formatting, and rebuild are separate operations.
+- Member removal is not yet implemented; when added it must honor the `protected` flag. The protection flag is part of the modeled world; the daemon must persist the world to make it durable across restart.
 - Audit persistence, plan storage, and signed audit chains are daemon concerns.
 
 ## Conformance evidence
 
-`crates/openraid-plan/tests/plan_apply.rs` covers plan content, metadata/data/whole-device ranges, capacities, warnings, confirmation TTL/expiry/binding, tampered and forged plans, stale state, replay rejection, create/delete/erase/degraded-write/maintenance validation and apply, audit sequencing, and canonical world-digest behavior. SHA-256 known vectors are tested in `crates/openraid-plan/src/sha256.rs`.
+`crates/openraid-plan/tests/plan_apply.rs` covers plan content, metadata/data/whole-device ranges, capacities, warnings, confirmation TTL/expiry/binding, tampered and forged plans, stale state, replay rejection, create/delete/erase/degraded-write/maintenance/protection validation and apply, audit sequencing, canonical world-digest behavior, and protected-flag persistence through world-state encode/decode. SHA-256 known vectors are tested in `crates/openraid-plan/src/sha256.rs`.
+
+## World-state persistence
+
+`WorldSnapshot::encode_state()` produces a versioned little-endian record with magic `OPENRAID-WORLD`, version byte `1`, revision, all arrays (including `degraded_writes_enabled` and `protected`), all member snapshots, unassigned members, and a trailing CRC32C. `WorldSnapshot::decode_state()` validates the checksum, magic, version, geometry, phase/state codes, lengths, and exact trailing position; any failure returns `CorruptState`. The codec is intended for the daemon's local state file so that protection and other world state survive restart; it is not an ODF on-disk format.
 
 ## Change log
 

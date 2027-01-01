@@ -764,3 +764,150 @@ fn maintenance_plans_target_unassigned_members_and_clear_generation() {
         Err(PlanError::InvalidMemberIdentity)
     );
 }
+
+#[test]
+fn protection_blocks_delete_and_erase_until_explicitly_unlocked() {
+    let mut world = created_world();
+    let unprotected_digest = world.digest();
+    let protect = PlanRequest::SetProtection {
+        array_uuid: uuid(100),
+        protected: true,
+    };
+    let plan = Plan::generate(&protect, &world).expect("protect plan");
+    assert_eq!(plan.warnings, vec![PlanWarning::ProtectionWillBeEnabled]);
+    assert!(plan.affected_ranges.is_empty());
+    assert_eq!(plan.observations.len(), 4);
+    assert_eq!(plan.capacity_blocks, None);
+    let confirmation = plan.confirm(10, 60).expect("confirmation");
+    let mut audit = AuditLog::new();
+    apply_plan(&plan, &confirmation, &mut world, 20, "frank", &mut audit).expect("apply protect");
+    assert!(world.arrays[0].protected);
+    assert_ne!(world.digest(), unprotected_digest);
+    assert_eq!(audit.entries().len(), 1);
+
+    // Replaying the protection approval is stale.
+    assert_eq!(
+        apply_plan(
+            &plan,
+            &confirmation,
+            &mut world,
+            21,
+            "frank",
+            &mut AuditLog::new()
+        ),
+        Err(ApplyError::StaleState)
+    );
+    // Re-enabling protection is a no-op and rejected.
+    assert_eq!(
+        Plan::generate(&protect, &world),
+        Err(PlanError::InvalidArrayState)
+    );
+
+    // Destructive operations are refused while protected.
+    let delete = PlanRequest::DeleteArray {
+        array_uuid: uuid(100),
+    };
+    let erase = PlanRequest::EraseVolume {
+        array_uuid: uuid(100),
+    };
+    assert_eq!(
+        Plan::generate(&delete, &world),
+        Err(PlanError::ArrayProtected)
+    );
+    assert_eq!(
+        Plan::generate(&erase, &world),
+        Err(PlanError::ArrayProtected)
+    );
+
+    // Unlocking requires its own reviewed plan and confirmation.
+    let unlock = PlanRequest::SetProtection {
+        array_uuid: uuid(100),
+        protected: false,
+    };
+    let unlock_plan = Plan::generate(&unlock, &world).expect("unlock plan");
+    assert_eq!(
+        unlock_plan.warnings,
+        vec![PlanWarning::ProtectionWillBeDisabled]
+    );
+    let unlock_confirmation = unlock_plan.confirm(30, 60).expect("confirmation");
+    apply_plan(
+        &unlock_plan,
+        &unlock_confirmation,
+        &mut world,
+        40,
+        "frank",
+        &mut audit,
+    )
+    .expect("apply unlock");
+    assert!(!world.arrays[0].protected);
+    assert_eq!(audit.entries().len(), 2);
+    assert_eq!(audit.entries()[1].sequence, 2);
+    assert_eq!(audit.entries()[1].actor, "frank");
+
+    // Now deletion is allowed again.
+    let delete_plan = Plan::generate(&delete, &world).expect("delete plan");
+    apply_plan(
+        &delete_plan,
+        &delete_plan.confirm(50, 60).expect("confirmation"),
+        &mut world,
+        60,
+        "frank",
+        &mut AuditLog::new(),
+    )
+    .expect("apply delete");
+    assert!(world.arrays.is_empty());
+
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::SetProtection {
+                array_uuid: uuid(200),
+                protected: true,
+            },
+            &world
+        ),
+        Err(PlanError::ArrayNotFound)
+    );
+}
+
+#[test]
+fn world_state_roundtrip_preserves_protection_and_rejects_corruption() {
+    let mut world = created_world();
+    let protect = PlanRequest::SetProtection {
+        array_uuid: uuid(100),
+        protected: true,
+    };
+    let plan = Plan::generate(&protect, &world).expect("protect plan");
+    apply_plan(
+        &plan,
+        &plan.confirm(10, 60).expect("confirmation"),
+        &mut world,
+        20,
+        "grace",
+        &mut AuditLog::new(),
+    )
+    .expect("apply protect");
+
+    let bytes = world.encode_state();
+    let decoded = WorldSnapshot::decode_state(&bytes).expect("decode state");
+    assert_eq!(decoded, world);
+    assert!(decoded.arrays[0].protected);
+    assert_eq!(decoded.digest(), world.digest());
+
+    let mut corrupt = bytes.clone();
+    let last = corrupt.len() - 1;
+    corrupt[last] ^= 0x01;
+    assert_eq!(
+        WorldSnapshot::decode_state(&corrupt),
+        Err(PlanError::CorruptState)
+    );
+    assert_eq!(
+        WorldSnapshot::decode_state(&bytes[..bytes.len() - 1]),
+        Err(PlanError::CorruptState)
+    );
+    let mut extended = bytes.clone();
+    extended.push(0);
+    assert_eq!(
+        WorldSnapshot::decode_state(&extended),
+        Err(PlanError::CorruptState)
+    );
+}
