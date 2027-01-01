@@ -27,6 +27,10 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
 
+## Project tracking
+
+Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/users/adamgreenwell/projects/21) GitHub Project. The [issue backlog](https://github.com/adamgreenwell/openraid/issues) contains nine phase epics and 86 work items, each with acceptance criteria and Phase, Area, Work type, Priority, Effort, and Status fields. Project views include Backlog, Epics, and Critical Path.
+
 ## Proposed shape of OpenRAID 1.0
 
 - **Platforms:** Linux (Ubuntu first), macOS, and Windows, with native packaging and unprivileged desktop/CLI clients.
