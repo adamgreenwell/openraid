@@ -16,8 +16,8 @@ The generated corpus covers:
 
 - logical-to-member mapping and copy placement for every supported level;
 - capacities rounded down to complete stripes;
-- P and Q parity for every parity level;
-- permitted one- and two-block recovery cases;
+- P and Q parity for every parity level at zero-length, unaligned, and block-sized widths;
+- permitted one- and two-block recovery cases at zero-length, unaligned, and block-sized widths;
 - over-limit erasure failures;
 - read and write range plans over aligned, unaligned, multi-stripe, zero-length, and pseudo-random ranges;
 - capacity and arithmetic rejection cases for checked range plans;

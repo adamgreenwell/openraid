@@ -547,20 +547,23 @@ def parity_geometries():
 def build_parity_vectors():
     vectors = []
     for geometry in parity_geometries():
-        stripe = 1 if geometry.members > 1 else 0
-        data = make_data(geometry.data_members, 48, geometry.members)
-        vectors.append(
-            {
-                "name": f"{geometry.level}-n{geometry.members}-s{geometry.stripe_blocks}",
-                "level": geometry.level,
-                "members": geometry.members,
-                "stripe_blocks": geometry.stripe_blocks,
-                "block_bytes": 48,
-                "data": hex_blocks(data),
-                "p": parity_p(data).hex(),
-                "q": parity_q(data).hex() if geometry.parity_count == 2 else None,
-            }
-        )
+        for width in (0, 1, 17, 48, 255):
+            data = make_data(geometry.data_members, width, geometry.members + width)
+            vectors.append(
+                {
+                    "name": (
+                        f"{geometry.level}-n{geometry.members}-s{geometry.stripe_blocks}"
+                        f"-w{width}"
+                    ),
+                    "level": geometry.level,
+                    "members": geometry.members,
+                    "stripe_blocks": geometry.stripe_blocks,
+                    "block_bytes": width,
+                    "data": hex_blocks(data),
+                    "p": parity_p(data).hex(),
+                    "q": parity_q(data).hex() if geometry.parity_count == 2 else None,
+                }
+            )
     return vectors
 
 
@@ -590,16 +593,38 @@ def build_recovery_vectors():
     for geometry in parity_geometries():
         if geometry.stripe_blocks not in (1, 2):
             continue
-        data = make_data(geometry.data_members, 48, geometry.members + 7)
-        if geometry.parity_count == 1:
-            vectors.append(recovery_entry(geometry, "one-data", data, [0], True, False))
-            vectors.append(recovery_entry(geometry, "parity-missing", data, [], False, False))
-        else:
-            vectors.append(recovery_entry(geometry, "one-data-p", data, [0], True, True))
-            vectors.append(recovery_entry(geometry, "one-data-q", data, [0], False, True))
-            vectors.append(recovery_entry(geometry, "one-data-q-missing", data, [0], True, False))
-            vectors.append(recovery_entry(geometry, "two-data", data, [0, 1], True, True))
-            vectors.append(recovery_entry(geometry, "both-parity-missing", data, [], False, False))
+        for width in (0, 1, 17, 48):
+            data = make_data(geometry.data_members, width, geometry.members + 7 + width)
+            suffix = f"-w{width}"
+            if geometry.parity_count == 1:
+                vectors.append(
+                    recovery_entry(geometry, f"one-data{suffix}", data, [0], True, False)
+                )
+                vectors.append(
+                    recovery_entry(
+                        geometry, f"parity-missing{suffix}", data, [], False, False
+                    )
+                )
+            else:
+                vectors.append(
+                    recovery_entry(geometry, f"one-data-p{suffix}", data, [0], True, True)
+                )
+                vectors.append(
+                    recovery_entry(geometry, f"one-data-q{suffix}", data, [0], False, True)
+                )
+                vectors.append(
+                    recovery_entry(
+                        geometry, f"one-data-q-missing{suffix}", data, [0], True, False
+                    )
+                )
+                vectors.append(
+                    recovery_entry(geometry, f"two-data{suffix}", data, [0, 1], True, True)
+                )
+                vectors.append(
+                    recovery_entry(
+                        geometry, f"both-parity-missing{suffix}", data, [], False, False
+                    )
+                )
     return vectors
 
 

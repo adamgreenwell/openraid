@@ -119,6 +119,8 @@ Mirror levels use copy selection rather than parity: RAID 1 can copy from any su
 
 Any request beyond the level's erasure limit must fail explicitly. A decoder must never return partially reconstructed bytes as if they were valid data.
 
+`Geometry::recover_mirror_block` exposes mirror copy selection directly for RAID 1 and RAID 10. The caller supplies one entry per mirror copy in member order. Every present copy must have the same length; the first present copy is returned, and a zero-length block is valid. If every copy is absent the block is unrecoverable (`TooManyErasures`). A copy count that does not match the geometry is rejected (`CopyCountMismatch`), and non-mirror levels are rejected (`NotMirrorLevel`). Recovery never fabricates bytes from a missing copy.
+
 ## Range plans
 
 A range plan is a side-effect-free description of the member blocks touched by a logical range. It is the input to a later read/write driver, not an operation itself. Given a start `lba` and `block_count` in logical blocks, and an access kind of `read` or `write`, `Geometry::plan_range` walks the logical range stripe by stripe and data slot by data slot.
@@ -141,7 +143,9 @@ Range planning requires no member I/O and does not choose which mirror copy to r
 python3 tools/oracle/oracle.py
 ```
 
-The Rust integration tests under `crates/openraid-core/tests/` compare the core against the generated mapping, capacity, parity, recovery, recovery-error, plan, and plan-error vectors. The vector corpus covers every level at minimum and larger member counts, multiple stripe sizes, parity rotation, one- and two-member loss where allowed, over-limit failures, and deterministic range plans over aligned, unaligned, multi-stripe, zero-length, and out-of-capacity ranges.
+The Rust integration tests under `crates/openraid-core/tests/` compare the core against the generated mapping, capacity, parity, recovery, recovery-error, plan, and plan-error vectors. The vector corpus covers every level at minimum and larger member counts, multiple stripe sizes, parity rotation, one- and two-member loss where allowed, over-limit failures, zero-length and unaligned block widths, and deterministic range plans over aligned, unaligned, multi-stripe, zero-length, and out-of-capacity ranges.
+
+Parameterized property tests in `crates/openraid-core/tests/properties.rs` exercise seeded combinations of geometry, block width (including zero), erasure pattern, mirror copy survival, and unaligned multi-stripe writes. They complement the oracle vectors rather than replacing them.
 
 ## Not specified here
 

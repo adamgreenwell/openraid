@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::gf::{gf_inv, gf_mul, gf_pow};
-use crate::types::{Geometry, GeometryError};
+use crate::types::{Geometry, GeometryError, RaidLevel};
 
 /// Errors returned by the parity and recovery functions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,8 +14,10 @@ pub enum CodeError {
     DataBlockCountMismatch { expected: usize, actual: usize },
     BlockLengthMismatch { expected: usize, actual: usize },
     NotParityLevel,
+    NotMirrorLevel,
     UnexpectedParity,
     TooManyErasures,
+    CopyCountMismatch { expected: usize, actual: usize },
     MissingParity,
     EmptyStripe,
     Singular,
@@ -116,6 +118,37 @@ pub fn parity_q(data_blocks: &[&[u8]], output: &mut [u8]) -> Result<(), CodeErro
 }
 
 impl Geometry {
+    /// Recover one mirrored data block from its member copies.
+    ///
+    /// `copies` is in member order and must contain exactly
+    /// [`Self::copies_per_data_block`] entries. Present copies must all have
+    /// the same length. The first present copy is returned; a zero-length
+    /// block is valid. If every copy is missing the block is unrecoverable and
+    /// [`CodeError::TooManyErasures`] is returned.
+    pub fn recover_mirror_block(&self, copies: &[Option<&[u8]>]) -> Result<Vec<u8>, CodeError> {
+        if !matches!(self.level(), RaidLevel::Raid1 | RaidLevel::Raid10) {
+            return Err(CodeError::NotMirrorLevel);
+        }
+        let expected = usize::from(self.copies_per_data_block());
+        if copies.len() != expected {
+            return Err(CodeError::CopyCountMismatch {
+                expected,
+                actual: copies.len(),
+            });
+        }
+        let mut block_len: Option<usize> = None;
+        for block in copies.iter().flatten() {
+            note_len(&mut block_len, block.len())?;
+        }
+        block_len.ok_or(CodeError::TooManyErasures)?;
+        let chosen = copies
+            .iter()
+            .flatten()
+            .next()
+            .ok_or(CodeError::TooManyErasures)?;
+        Ok(chosen.to_vec())
+    }
+
     /// Recover up to the permitted number of erased members in one parity
     /// stripe and return the complete data and parity blocks.
     ///
