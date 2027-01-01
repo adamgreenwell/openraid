@@ -84,10 +84,14 @@ embedded at `Contents/Library/SystemExtensions/com.adamgreenwell.openraid.Virtua
 
 ## Run and test
 
-1. Copy `OpenRAIDHost.app` to `/Applications` and launch it.
-2. Click **Install Driver**. Approve the system extension in System Settings
-   when macOS asks. If the extension is loading during local development, make
-   sure the test Mac has developer mode enabled (`systemextensionsctl developer on`).
+1. Copy `OpenRAIDHost.app` to `/Applications` and launch it. The spike requests
+   extension activation automatically at launch (the **Install Driver** button
+   is also available); its current status is also written to
+   `/tmp/openraid-host-status.txt` for remote diagnosis.
+2. Approve the extension in **System Settings → General → Login Items &
+   Extensions → Driver Extensions** (macOS may show a related security prompt).
+   `systemextensionsctl list` should then show the extension as active instead
+   of `[activated waiting for user]`.
 3. Confirm the extension is active with `systemextensionsctl list` and by
    checking that a 64 MiB disk appears in `diskutil list` (the INQUIRY response
    reports `OPENRAID` as the manufacturer and `Virtual Disk` as the product).

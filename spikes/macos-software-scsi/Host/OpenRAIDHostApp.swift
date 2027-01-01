@@ -34,8 +34,24 @@ final class ExtensionInstaller: NSObject, ObservableObject, OSSystemExtensionReq
 
     @Published var status = "Driver not installed"
 
+    override init() {
+        super.init()
+        // This is a one-purpose spike. Request activation as soon as the app
+        // starts, even when the Mac is being driven over SSH with no visible
+        // window, so the only manual step is macOS approval.
+        setStatus("Launching…")
+        activate()
+    }
+
+    private func setStatus(_ message: String) {
+        status = message
+        // The test Mac is often driven over SSH, so keep a status file that
+        // can be read without looking at the window.
+        try? message.write(toFile: "/tmp/openraid-host-status.txt", atomically: true, encoding: .utf8)
+    }
+
     func activate() {
-        status = "Activating…"
+        setStatus("Activating…")
         let request = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: Self.dextIdentifier,
             queue: .main
@@ -45,7 +61,7 @@ final class ExtensionInstaller: NSObject, ObservableObject, OSSystemExtensionReq
     }
 
     func deactivate() {
-        status = "Removing…"
+        setStatus("Removing…")
         let request = OSSystemExtensionRequest.deactivationRequest(
             forExtensionWithIdentifier: Self.dextIdentifier,
             queue: .main
@@ -63,21 +79,22 @@ final class ExtensionInstaller: NSObject, ObservableObject, OSSystemExtensionReq
     }
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        status = "Approve in System Settings › Privacy & Security / Login Items & Extensions"
+        setStatus("Approve in System Settings › Privacy & Security / Login Items & Extensions")
     }
 
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
         switch result {
         case .completed:
-            status = "Driver active"
+            setStatus("Driver active")
         case .willCompleteAfterReboot:
-            status = "Driver will be active after reboot"
+            setStatus("Driver will be active after reboot")
         @unknown default:
-            status = "Activation finished with result \(result.rawValue)"
+            setStatus("Activation finished with result \(result.rawValue)")
         }
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
-        status = "Failed: \(error.localizedDescription)"
+        let nsError = error as NSError
+        setStatus("Failed: \(nsError.localizedDescription) [\(nsError.domain) \(nsError.code)]")
     }
 }
