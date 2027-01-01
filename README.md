@@ -30,6 +30,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Write-intent journal](specs/write-intent-journal.md) | Mirrored journal slots, writer and recovery ordering, and crash-interleaving requirements |
 | [Scrub and verification](specs/scrub.md) | Read-only mirror/parity verification, mismatch reporting, and unverified cases |
 | [Plan and apply](specs/plan-apply.md) | Plan digests, confirmation expiry, stale-state rejection, and mutation audit |
+| [Long-running jobs](specs/jobs.md) | Progress, pause/resume/cancel, throttling, checksummed checkpoints, restart restore, and events |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [CI and release gates](docs/ci-release-gates.md) | Required pull-request checks, content/dependency policy, and protected release design |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
@@ -52,6 +53,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-core/src/verify.rs` — read-only scrub over a member reader, reporting mirror/parity mismatches and unverified stripes without repairing or choosing a copy.
 - `crates/openraid-plan` — deterministic plan/apply engine with SHA-256 plan and world digests, short-lived digest-bound confirmations, stale-state refusal, and an audit log.
+- `crates/openraid-jobs` — deterministic long-running job state with pause/resume/cancel, token-bucket throttling, checksummed checkpoints, restart restoration, conflict prevention, and an in-memory event stream.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `crates/openraid-ffi` — allocation-free C ABI with versioned header, opaque handles, caller-owned buffers, Rust boundary tests, and a freestanding static-library C smoke test.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
