@@ -117,6 +117,8 @@ A formatter starts at generation 1 and writes all four copies with the same sema
 
 No valid superblock means "not an OpenRAID member" or "unreadable metadata", never "format automatically".
 
+`select_superblock` implements this selection layer. It takes the four physical slots in order (head A, head B, tail A, tail B), ignores copies that fail decoding, and returns the highest-generation valid copy together with a bit mask of valid slots. Every valid copy's `copy_id` must match its slot; a duplicate `copy_id`, a misplaced copy, or any disagreement between valid copies on array UUID, member UUID, device fingerprint, geometry, capacity, data bounds, or flags is rejected (`DuplicateCopyId`, `CopyIdMismatch`, or `ConflictingIdentity`). All-invalid input is `NoValidCopies`. Selection is read-only and never rewrites a copy.
+
 ## Versioning and compatibility
 
 Version 1.0 accepts only major 1, minor 0. An unsupported major or minor version, non-zero unknown flags, or non-zero reserved bytes must be rejected rather than guessed at. Adding fields to the reserved region, or changing interpretation of any existing field, requires a version-policy decision and new conformance vectors.

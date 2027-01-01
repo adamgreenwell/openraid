@@ -322,3 +322,88 @@ pub fn copy_block(copy_id: u8, member_blocks: u64) -> Result<u64, FormatError> {
         _ => Err(FormatError::InvalidCopyId),
     }
 }
+
+/// Result of choosing one superblock from a member's four physical copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SuperblockSelection {
+    /// Highest-generation valid copy.
+    pub superblock: Superblock,
+    /// Bit mask of slots that held a valid, self-consistent copy.
+    pub valid_copy_mask: u8,
+}
+
+/// Errors from selecting among the four physical superblock copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopySetError {
+    /// Every supplied copy failed decoding.
+    NoValidCopies,
+    /// Two valid copies claim the same copy id.
+    DuplicateCopyId { copy_id: u16 },
+    /// A copy's id does not match the physical slot it occupied.
+    CopyIdMismatch { slot: u8, actual: u16 },
+    /// Valid copies disagree on identity, geometry, capacity, or flags.
+    ConflictingIdentity { copy_id: u16 },
+}
+
+/// Select the highest-generation valid superblock from the four physical
+/// copies.
+///
+/// `copies` is in physical slot order: head A (copy 0), head B (copy 1),
+/// tail A (copy 2), tail B (copy 3). Invalid copies are ignored so a crash
+/// during publication can still leave an older copy readable. A valid copy
+/// whose id does not match its slot, a duplicate copy id, or any semantic
+/// disagreement between valid copies is rejected rather than guessed at.
+pub fn select_superblock(
+    copies: [&[u8]; SUPERBLOCK_COPIES as usize],
+) -> Result<SuperblockSelection, CopySetError> {
+    let mut seen = [false; SUPERBLOCK_COPIES as usize];
+    let mut valid_copy_mask = 0u8;
+    let mut reference: Option<Superblock> = None;
+    let mut selected: Option<Superblock> = None;
+
+    for (slot, bytes) in copies.iter().enumerate() {
+        let Ok(copy) = Superblock::decode(bytes) else {
+            continue;
+        };
+        let copy_index = usize::from(copy.copy_id);
+        if seen[copy_index] {
+            return Err(CopySetError::DuplicateCopyId {
+                copy_id: copy.copy_id,
+            });
+        }
+        seen[copy_index] = true;
+        if copy.copy_id != slot as u16 {
+            return Err(CopySetError::CopyIdMismatch {
+                slot: slot as u8,
+                actual: copy.copy_id,
+            });
+        }
+        if let Some(first) = reference {
+            let same_identity = first.array_uuid == copy.array_uuid
+                && first.member_uuid == copy.member_uuid
+                && first.device_fingerprint == copy.device_fingerprint
+                && first.geometry == copy.geometry
+                && first.member_blocks == copy.member_blocks
+                && first.data_start_block == copy.data_start_block
+                && first.data_end_block == copy.data_end_block
+                && first.flags == copy.flags;
+            if !same_identity {
+                return Err(CopySetError::ConflictingIdentity {
+                    copy_id: copy.copy_id,
+                });
+            }
+        } else {
+            reference = Some(copy);
+        }
+        valid_copy_mask |= 1 << slot;
+        if selected.is_none_or(|current| copy.generation > current.generation) {
+            selected = Some(copy);
+        }
+    }
+
+    let superblock = selected.ok_or(CopySetError::NoValidCopies)?;
+    Ok(SuperblockSelection {
+        superblock,
+        valid_copy_mask,
+    })
+}

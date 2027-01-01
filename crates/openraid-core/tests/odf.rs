@@ -2,8 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use openraid_core::{
-    COPY_PUBLISH_ORDER, DATA_START_BLOCK, FormatError, Geometry, GeometryError, RaidLevel,
-    Superblock, copy_block, crc32c,
+    COPY_PUBLISH_ORDER, CopySetError, DATA_START_BLOCK, FormatError, Geometry, GeometryError,
+    RaidLevel, Superblock, copy_block, crc32c, select_superblock,
 };
 use serde_json::Value;
 
@@ -50,6 +50,7 @@ fn array<const N: usize>(value: &Value) -> [u8; N] {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn superblock_vectors_encode_and_decode() {
     for vector in load_vectors("odf_superblock_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -120,6 +121,7 @@ fn superblock_vectors_encode_and_decode() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "bulk vector sweep is covered by the normal test job")]
 fn corrupt_superblock_vectors_are_rejected() {
     for vector in load_vectors("odf_corrupt_vectors.json") {
         let name = vector["name"].as_str().unwrap_or("<unnamed>");
@@ -214,5 +216,107 @@ fn crc32c_check_value_and_reserved_region_are_checked() {
     assert_eq!(
         Superblock::decode(&block),
         Err(FormatError::NonZeroReserved)
+    );
+}
+
+fn copy(generation: u64, copy_id: u16, member_uuid_byte: u8) -> [u8; 4096] {
+    let geometry = Geometry::new(RaidLevel::Raid5, 4, 2).expect("valid geometry");
+    Superblock::new(
+        geometry,
+        [1u8; 16],
+        [member_uuid_byte; 16],
+        [3u8; 32],
+        1024,
+        generation,
+        copy_id,
+    )
+    .expect("valid superblock")
+    .encode()
+    .expect("encode")
+}
+
+#[test]
+fn valid_copy_sets_select_the_highest_generation() {
+    let a = copy(4, 0, 2);
+    let b = copy(4, 1, 2);
+    let c = copy(5, 2, 2);
+    let d = copy(5, 3, 2);
+    let selected = select_superblock([&a[..], &b[..], &c[..], &d[..]]).expect("selection");
+    assert_eq!(selected.superblock.generation, 5);
+    assert_eq!(selected.superblock.copy_id, 2);
+    assert_eq!(selected.valid_copy_mask, 0b1111);
+
+    let all_same = [copy(9, 0, 2), copy(9, 1, 2), copy(9, 2, 2), copy(9, 3, 2)];
+    let selected = select_superblock([
+        &all_same[0][..],
+        &all_same[1][..],
+        &all_same[2][..],
+        &all_same[3][..],
+    ])
+    .expect("selection");
+    assert_eq!(selected.superblock.generation, 9);
+    assert_eq!(selected.superblock.copy_id, 0);
+    assert_eq!(selected.valid_copy_mask, 0b1111);
+}
+
+#[test]
+fn corrupt_copies_are_ignored_while_an_older_valid_copy_survives() {
+    let a = copy(4, 0, 2);
+    let b = copy(4, 1, 2);
+    let c = copy(5, 2, 2);
+    let mut d = copy(5, 3, 2);
+    d[500] ^= 0x40;
+    let selected = select_superblock([&a[..], &b[..], &c[..], &d[..]]).expect("selection");
+    assert_eq!(selected.superblock.generation, 5);
+    assert_eq!(selected.superblock.copy_id, 2);
+    assert_eq!(selected.valid_copy_mask, 0b0111);
+
+    let mut c_corrupt = copy(5, 2, 2);
+    c_corrupt[4095] ^= 1;
+    let selected = select_superblock([&a[..], &b[..], &c_corrupt[..], &d[..]]).expect("selection");
+    assert_eq!(selected.superblock.generation, 4);
+    assert_eq!(selected.superblock.copy_id, 0);
+    assert_eq!(selected.valid_copy_mask, 0b0011);
+
+    let garbage = [0u8; 4096];
+    assert_eq!(
+        select_superblock([&garbage[..], &c_corrupt[..], &garbage[..], &garbage[..]]),
+        Err(CopySetError::NoValidCopies)
+    );
+}
+
+#[test]
+fn duplicate_and_misplaced_copy_ids_are_rejected() {
+    let a = copy(4, 0, 2);
+    let duplicate = copy(5, 0, 2);
+    let c = copy(5, 2, 2);
+    let d = copy(5, 3, 2);
+    assert_eq!(
+        select_superblock([&a[..], &duplicate[..], &c[..], &d[..]]),
+        Err(CopySetError::DuplicateCopyId { copy_id: 0 })
+    );
+
+    let misplaced = copy(5, 2, 2);
+    assert_eq!(
+        select_superblock([&a[..], &misplaced[..], &c[..], &d[..]]),
+        Err(CopySetError::CopyIdMismatch { slot: 1, actual: 2 })
+    );
+}
+
+#[test]
+fn valid_copies_that_disagree_on_identity_are_rejected() {
+    let a = copy(5, 0, 2);
+    let b = copy(5, 1, 2);
+    let different_member = copy(5, 2, 9);
+    let d = copy(5, 3, 2);
+    assert_eq!(
+        select_superblock([&a[..], &b[..], &different_member[..], &d[..]]),
+        Err(CopySetError::ConflictingIdentity { copy_id: 2 })
+    );
+
+    let older_conflict = copy(4, 1, 9);
+    assert_eq!(
+        select_superblock([&a[..], &older_conflict[..], &different_member[..], &d[..]]),
+        Err(CopySetError::ConflictingIdentity { copy_id: 1 })
     );
 }
