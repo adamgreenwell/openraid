@@ -13,6 +13,7 @@ Every push to `main` and every pull request runs these jobs. Names are the GitHu
 | **Dependency policy** | `cargo deny check` using `deny.toml` | Allowed licences only, no known advisories or yanked crates, crates.io as the only source, no git dependencies, and no wildcard requirements |
 | **Miri** | `cargo +nightly miri test -p openraid-core` with filesystem isolation disabled so vector tests can read committed files | The portable core tests run under the Miri interpreter; bulk vector and mutation sweeps are gated under `cfg(miri)` and run in the normal test job |
 | **Fuzz smoke** | Three bounded `cargo fuzz` sessions (`odf_decode`, `odf_reseal`, `control_inputs`) | The ODF decoder rejects arbitrary bytes or accepts only canonical blocks, field validation is exercised past the checksum, and plan invariants hold for arbitrary control inputs |
+| **C ABI smoke** | FFI workspace format/clippy, `cargo test` for the boundary crate, then `bash tools/ci/ffi_smoke.sh` | The allocation-free C ABI compiles, links as a freestanding static library, and passes a C consumer test with the public header |
 
 The full vector suite includes inputs that make Miri impractical (thousands of 4096-byte CRC computations and range plans). Those tests carry explicit `cfg_attr(miri, ignore = "...")` annotations; they are not removed and still run in the normal test job.
 
@@ -21,14 +22,14 @@ The full vector suite includes inputs that make Miri impractical (thousands of 4
 Recommended settings for `main`, to be applied by a repository administrator:
 
 1. Require a pull request before merging, with at least one review for changes outside documentation.
-2. Require the five checks above to pass and require branches to be up to date before merging.
+2. Require the six checks above to pass and require branches to be up to date before merging.
 3. Require conversation resolution and dismiss stale approvals after new commits.
 4. Require linear history; block force pushes and branch deletion.
 5. Apply the rules to administrators as well, except the protected release environment path used for tag publication.
 6. Require the workflow files, `deny.toml`, and `tools/ci/` to be reviewed by a maintainer. A pull request must not be able to change the content-hygiene rules or the set of required checks.
 7. Keep the default `GITHUB_TOKEN` read-only (`permissions: contents: read` is set at workflow level).
 
-GitHub only accepts an existing check name as required, so enable the protection after the first workflow run on `main` has produced all five job names.
+GitHub only accepts an existing check name as required, so enable the protection after the first workflow run on `main` has produced all six job names.
 
 ## Gate mechanics
 
@@ -69,7 +70,7 @@ This section is the design that will be implemented once release credentials exi
 ### Trust boundary
 
 - Pull-request workflows never receive signing, notarization, registry, or release tokens.
-- Release jobs run only from a protected tag on `main` after the same commit has passed the five required checks.
+- Release jobs run only from a protected tag on `main` after the same commit has passed the six required checks.
 - Signing material lives in a protected GitHub Environment (for example `release`) with required reviewers, deployment restricted to `v*` tags, and secrets scoped to that environment. Keys stay in an HSM/KMS or an external signing service where the platform allows it.
 - Workflow files, environment settings, and signing configuration require maintainer review. A pull request cannot change which artifacts are signed or where they are published.
 - Release builds use pinned toolchains and locked dependencies (`--locked`), a recorded build image, and no uncommitted generated files.

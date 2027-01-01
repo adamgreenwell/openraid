@@ -1,0 +1,20 @@
+[package]
+name = "openraid-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/adamgreenwell/openraid"
+description = "Freestanding C ABI for the portable OpenRAID core"
+
+[lib]
+name = "openraid_ffi"
+crate-type = ["rlib"]
+
+[dependencies]
+openraid-core = { path = "../openraid-core", version = "0.1.0", default-features = false }
+
+[workspace]
+members = ["static"]
+
+[profile.release]
+panic = "abort"

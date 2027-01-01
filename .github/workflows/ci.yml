@@ -70,3 +70,22 @@ jobs:
         run: cargo +nightly fuzz run odf_reseal -- -runs=20000 -seed=1
       - name: Fuzz geometry and plan inputs
         run: cargo +nightly fuzz run control_inputs -- -runs=20000 -seed=1
+
+  ffi:
+    name: C ABI smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --manifest-path crates/openraid-ffi/Cargo.toml --all -- --check
+      - name: Clippy
+        run: >-
+          cargo clippy --manifest-path crates/openraid-ffi/Cargo.toml
+          -p openraid-ffi --all-targets -- -D warnings
+      - name: Rust boundary tests
+        run: cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
+      - name: Freestanding static library and C smoke test
+        run: bash tools/ci/ffi_smoke.sh

@@ -6,8 +6,11 @@ license.workspace = true
 repository.workspace = true
 description = "Portable OpenRAID Disk Format v1 mapping, parity, and recovery core"
 
+[features]
+default = ["alloc"]
+alloc = []
+
 [dependencies]
 
 [dev-dependencies]
 serde_json = "1"
-

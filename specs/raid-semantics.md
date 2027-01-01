@@ -121,6 +121,8 @@ Any request beyond the level's erasure limit must fail explicitly. A decoder mus
 
 `Geometry::recover_mirror_block` exposes mirror copy selection directly for RAID 1 and RAID 10. The caller supplies one entry per mirror copy in member order. Every present copy must have the same length; the first present copy is returned, and a zero-length block is valid. If every copy is absent the block is unrecoverable (`TooManyErasures`). A copy count that does not match the geometry is rejected (`CopyCountMismatch`), and non-mirror levels are rejected (`NotMirrorLevel`). Recovery never fabricates bytes from a missing copy.
 
+`Geometry::recover_mirror_block_into` and `Geometry::recover_parity_stripe_into` provide the same recovery into caller-owned buffers with no allocation; the latter is used by the freestanding C ABI and accepts the block length explicitly so zero-length data is representable. Output lengths are validated before any recovery arithmetic, and a failed call never reports partially recovered data as success. The owned `recover_parity_stripe` convenience function builds on the caller-buffer implementation.
+
 ## Range plans
 
 A range plan is a side-effect-free description of the member blocks touched by a logical range. It is the input to a later read/write driver, not an operation itself. Given a start `lba` and `block_count` in logical blocks, and an access kind of `read` or `write`, `Geometry::plan_range` walks the logical range stripe by stripe and data slot by data slot.

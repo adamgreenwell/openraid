@@ -10,3 +10,8 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/adamgreenwell/openraid"
+
+# The C ABI static library must abort on a panic rather than unwind across
+# the C boundary. Tests use the separate test profile and are unaffected.
+[profile.release]
+panic = "abort"

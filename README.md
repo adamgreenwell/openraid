@@ -35,6 +35,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Architecture decisions](docs/decisions/README.md) | Accepted and proposed cross-cutting decisions |
 | [Security policy](SECURITY.md) | Private vulnerability reporting, severity, triage, and coordinated disclosure |
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries, threat register, and review schedule |
+| [C ABI v1.0](docs/c-abi.md) | Freestanding boundary, opaque handles, ownership, error codes, and threading contract |
 | [Lab lanes](docs/lab-lanes.md) | Lane rules, disposable-device safety, snapshot/cleanup checklist, and register template |
 | [Community guidelines](CODE_OF_CONDUCT.md) | Expected behavior and reporting route |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
@@ -48,6 +49,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-core` — portable `no_std` mapping, capacity, range plans, GF(2^8) P/Q parity, parity and mirror recovery, CRC32C, and ODF v1 superblock encoding, decoding, and copy selection.
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
+- `crates/openraid-ffi` — allocation-free C ABI with versioned header, opaque handles, caller-owned buffers, Rust boundary tests, and a freestanding static-library C smoke test.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
 - `specs/` — the RAID, ODF, state-machine, simulator, and write-intent specifications; see [`specs/README.md`](specs/README.md).
 - `fuzz/` — cargo-fuzz targets for the ODF decoder, checksum-resealed validation, and control inputs.

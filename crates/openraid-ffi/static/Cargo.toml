@@ -1,0 +1,14 @@
+[package]
+name = "openraid-ffi-static"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/adamgreenwell/openraid"
+description = "Freestanding static library wrapper for the OpenRAID C ABI"
+
+[lib]
+name = "openraid_ffi_static"
+crate-type = ["staticlib"]
+
+[dependencies]
+openraid-core = { path = "../../openraid-core", version = "0.1.0", default-features = false }

@@ -47,6 +47,8 @@ The sign-off adds a `Signed-off-by: Your Name <you@example.com>` line and certif
    cargo test --workspace
    cargo deny check
    python3 tools/ci/content_hygiene.py
+   cargo test --manifest-path crates/openraid-ffi/Cargo.toml -p openraid-ffi
+   bash tools/ci/ffi_smoke.sh
    ```
 
    For core changes, also run Miri (`MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p openraid-core`) and the relevant fuzz targets if you have a nightly toolchain.
