@@ -16,6 +16,7 @@ These documents define normative behavior for the portable core and its consumer
 | [Long-running jobs](jobs.md) | Draft v1.0 — implemented by `openraid-jobs` (API transport pending) | Progress, pause/resume/cancel, token-bucket throttling, checkpoints, restore, events |
 | [Read-only inspector](inspector.md) | Draft v1.0 — implemented by `openraid-inspect` | Member status, array summaries, output, exit codes, and redaction rules |
 | [Maintenance jobs](maintenance-jobs.md) | Draft v1.0 — implemented by `openraid-maintenance` plus plan requests | Certify, zero, quick-zero semantics, device contract, and support-report redaction |
+| [Control API v1](control-api.md) | Draft v1.0 — protocol and job service implemented; transports pending | Envelope, versioning, capabilities, job methods, error codes, views |
 
 ## Conventions
 

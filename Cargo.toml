@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/openraid-control",
     "crates/openraid-core",
     "crates/openraid-inspect",
     "crates/openraid-jobs",

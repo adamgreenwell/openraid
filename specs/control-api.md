@@ -1,0 +1,153 @@
+# OpenRAID control API v1: protocol and job service
+
+**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, and an in-process job service are implemented by `openraid-control`. Local socket/named-pipe transports, peer authentication, generated client stubs, and non-job methods (inventory, plan/apply, inspection) are still pending.
+
+## Scope
+
+This document defines the versioned local control protocol envelope and the job-facing portion of API v1. The protocol is transport-neutral JSON; the current implementation is an in-process service. It has no network listener and must not be exposed directly to untrusted callers until a transport with peer authentication is implemented.
+
+The service is a single mutable object. Callers must serialize access to one service instance; concurrency and request queues belong to the daemon/transport layer.
+
+## Envelope and versioning
+
+Every request is:
+
+```json
+{
+  "id": 7,
+  "api": {"major": 1, "minor": 0},
+  "method": {"type": "capabilities"}
+}
+```
+
+Every response echoes `id` and the server's API version:
+
+```json
+{
+  "id": 7,
+  "api": {"major": 1, "minor": 0},
+  "ok": true,
+  "result": {"type": "capabilities", "capabilities": {"protocol": "openraid-control", "...": "..."}},
+  "error": null
+}
+```
+
+On failure, `ok` is false, `result` is null, and `error` is `{ "code": "<snake_case>", "message": "..." }`.
+
+Compatibility rules:
+
+- The server accepts a request only when `major == 1` and `minor <= 0`. A different major or a newer minor returns `unsupported_version` while preserving the request id.
+- Within the same major, new optional fields or methods require a minor bump. Because requests use `deny_unknown_fields`, a server rejects a newer-minor request rather than silently ignoring fields it does not understand.
+- Unknown method types and malformed JSON return `invalid_request`; malformed JSON has no usable id, so the response uses id 0.
+- `control API` versioning is independent of ODF format version and application version.
+- Response field order is not significant; clients must ignore fields they do not know only in a future-version negotiation path, not in v1 strict mode.
+
+`serde`/`serde_json` are used for the current Rust implementation. The JSON field names and enum values are the wire contract; do not rename them without a version bump.
+
+## Capability discovery
+
+`capabilities` returns:
+
+| Field | Meaning |
+| --- | --- |
+| `protocol` | Always `"openraid-control"` for this protocol |
+| `api_major`, `api_minor` | Server protocol version |
+| `job_kinds` | `scrub`, `rebuild`, `certify`, `zero`, `quick_zero` |
+| `methods` | Supported method names in this server |
+| `event_stream` | `true`: ordered job events are available via `list_events` |
+| `plan_apply` | `false` in this implementation |
+| `inspection` | `false` in this implementation |
+
+Capabilities describe what this server instance actually implements. Features must not be advertised before their methods and authorization rules exist.
+
+## Job methods
+
+All timestamps are caller-supplied milliseconds; the protocol does not read a clock.
+
+| Method (`type`) | Fields | Result |
+| --- | --- | --- |
+| `capabilities` | — | `Capabilities` |
+| `create_job` | `array_uuid` (32 hex chars, non-zero), `kind`, `total_units`, `throttle` (nullable `{units_per_second, burst_units}`), `now_ms` | `Job` |
+| `get_job` | `job` | `Job` |
+| `list_jobs` | — | `Jobs` |
+| `start_job` | `job`, `now_ms` | `Job` |
+| `pause_job` | `job`, `now_ms` | `Job` |
+| `resume_job` | `job`, `now_ms` | `Job` |
+| `cancel_job` | `job`, `now_ms` | `Job` |
+| `fail_job` | `job`, `reason`, `now_ms` | `Job` |
+| `report_progress` | `job`, `completed_units`, `now_ms` | `Job` |
+| `available_budget` | `job`, `now_ms` | `Budget` |
+| `list_events` | `after_sequence` | `Events` with events whose sequence is greater |
+
+`array_uuid` is the 16-byte UUID encoded as 32 lowercase or uppercase hex characters; responses use lowercase hex. Job ids are unsigned integers starting at 1.
+
+### Views
+
+`Job` result:
+
+```json
+{
+  "id": 1,
+  "array_uuid": "0101...01",
+  "kind": "rebuild",
+  "state": {"state": "running"},
+  "completed_units": 25,
+  "total_units": 100,
+  "throttle": {"units_per_second": 10, "burst_units": 30},
+  "available_tokens": 5,
+  "created_at_ms": 0,
+  "last_update_ms": 5
+}
+```
+
+`state` is an internally tagged value: `{"state":"queued"}`, `{"state":"running"}`, `{"state":"paused"}`, `{"state":"cancelled"}`, `{"state":"completed"}`, or `{"state":"failed","reason":"..."}`.
+
+`Event` entries carry `sequence`, `timestamp_ms`, `job_id`, `array_uuid`, `kind`, and an internally tagged `event`: `created`, `started`, `progress {completed_units, total_units}`, `paused`, `resumed`, `cancelled`, `completed`, `failed {reason}`, or `restored {paused}`.
+
+`Budget` contains `allowed_units` from the job manager's token bucket.
+
+## Error codes
+
+| Code | Meaning |
+| --- | --- |
+| `invalid_request` | Malformed JSON, unknown method type, unknown field, or invalid envelope |
+| `unsupported_version` | Major differs or minor is newer than the server |
+| `invalid_argument` | Invalid UUID, zero total, invalid throttle, bad progress value |
+| `not_found` | Unknown job id |
+| `conflict` | Another active job exists for the array, or conflicting checkpoint set |
+| `invalid_state` | Operation is not allowed in the job's current state |
+| `throttle_exceeded` | Progress exceeded the job's current token budget |
+| `unsupported` | Reserved for methods not supported by this server |
+| `internal` | Checkpoint corruption/failure or exhausted id space |
+
+Job errors from `openraid-jobs` map to these codes; messages are diagnostic text and not a stable interface. Clients should branch on `code`.
+
+## Persistence and restart
+
+The service wraps `JobManager`. A daemon can restore the manager from `openraid-jobs`'s `FileCheckpointStore` before constructing the service with `ControlService::with_jobs`, after which restored jobs appear through the same `get_job`/`list_jobs` calls. Restored running jobs are paused and require `resume_job`. The protocol does not yet expose checkpoint save/restore operations directly; the daemon owns them.
+
+## Security and transport requirements
+
+- The in-process service performs no authentication and no authorization. It must not be bound directly to a public or untrusted channel.
+- A future local transport must restrict socket/named-pipe access to the intended service/user, authenticate peers, enforce request-size and rate limits, and reject unknown/oversized frames before dispatch.
+- No TCP/UDP listener is part of v1.
+- Error messages must not include secrets or file contents. The protocol currently includes no serials, paths, or credentials.
+- `fail_job.reason` is caller-supplied text and may be surfaced to clients; transports/UI should treat it as untrusted and avoid echoing secrets.
+
+## Pending work
+
+- Local transports with peer authentication on Linux (Unix socket with peer credentials), macOS (Unix socket with peer credentials), and Windows (named pipe with DACL/peer checks).
+- Generated client stubs for non-Rust clients; a typed Rust client wrapper.
+- Methods for inventory, inspection, plan/apply, confirmations, audit events, and capability-gated maintenance.
+- Framing, maximum message size, timeouts, and connection lifecycle rules for streaming events.
+- Persisted/deduplicated request ids and cancellation policy.
+
+## Conformance evidence
+
+`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes.
+
+## Change log
+
+| Version | Change |
+| --- | --- |
+| v1.0 | Initial control protocol envelope and job methods |
