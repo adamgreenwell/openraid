@@ -18,6 +18,8 @@ The generated corpus covers:
 - capacities rounded down to complete stripes;
 - P and Q parity for every parity level;
 - permitted one- and two-block recovery cases;
-- over-limit erasure failures.
+- over-limit erasure failures;
+- valid ODF v1 superblocks with copy IDs and multiple geometries;
+- corrupt ODF superblocks for each rejected validation rule.
 
 The oracle uses only Python's standard library and shares no code with the Rust implementation.

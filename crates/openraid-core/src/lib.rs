@@ -9,10 +9,18 @@
 
 extern crate alloc;
 
+pub mod crc32c;
+pub mod format;
 pub mod gf;
 pub mod parity;
 pub mod types;
 
+pub use crc32c::{CRC32C_POLY, crc32c};
+pub use format::{
+    COPY_PUBLISH_ORDER, DATA_START_BLOCK, FORMAT_VERSION_MAJOR, FORMAT_VERSION_MINOR, FormatError,
+    HEAD_RESERVED_BLOCKS, MAGIC, MIN_MEMBER_BLOCKS, SUPERBLOCK_COPIES, SUPERBLOCK_SIZE, Superblock,
+    TAIL_RESERVED_BLOCKS, copy_block,
+};
 pub use gf::{GF_POLY, gf_inv, gf_mul, gf_pow};
 pub use parity::{CodeError, RecoveredParityStripe, parity_p, parity_q};
 pub use types::{

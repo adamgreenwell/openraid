@@ -24,6 +24,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | --- | --- |
 | [OpenRAID architecture](docs/02-openraid-architecture.md) | Compatibility boundary, domain model, data path, platform adapters, and safety model |
 | [RAID mapping and parity semantics](specs/raid-semantics.md) | Level layouts, stripe rotation, capacity rules, parity equations, and recovery rules |
+| [ODF v1 member layout](specs/odf-v1.md) | Superblock byte layout, copy placement, CRC32C protection, reserved regions, and generation rules |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
@@ -34,9 +35,9 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 
 ## Current code
 
-- `crates/openraid-core` — portable `no_std` mapping, capacity, GF(2^8) P/Q parity, and stripe recovery for every planned RAID level.
+- `crates/openraid-core` — portable `no_std` mapping, capacity, GF(2^8) P/Q parity, stripe recovery, CRC32C, and ODF v1 superblock encoding/decoding.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
-- `specs/raid-semantics.md` — the mapping and parity specification implemented by the core.
+- `specs/` — the RAID mapping/parity and ODF v1 member-layout specifications implemented by the core.
 
 Run the core tests from the repository root with `cargo test --workspace`.
 

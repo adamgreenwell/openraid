@@ -49,6 +49,35 @@ impl RaidLevel {
             _ => None,
         }
     }
+
+    /// Numeric code stored in ODF superblocks.
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::NonRaid => 0,
+            Self::Raid0 => 1,
+            Self::Raid1 => 2,
+            Self::Raid4 => 3,
+            Self::Raid5 => 4,
+            Self::Raid6 => 5,
+            Self::Raid6Plus => 6,
+            Self::Raid10 => 7,
+        }
+    }
+
+    /// Decode the numeric code stored in ODF superblocks.
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::NonRaid),
+            1 => Some(Self::Raid0),
+            2 => Some(Self::Raid1),
+            3 => Some(Self::Raid4),
+            4 => Some(Self::Raid5),
+            5 => Some(Self::Raid6),
+            6 => Some(Self::Raid6Plus),
+            7 => Some(Self::Raid10),
+            _ => None,
+        }
+    }
 }
 
 /// Errors returned by geometry, mapping, and capacity operations.

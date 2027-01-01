@@ -17,6 +17,19 @@ GF_POLY = 0x11D
 ALPHA = 0x02
 
 LEVELS = ("nonraid", "raid0", "raid1", "raid4", "raid5", "raid6", "raid6plus", "raid10")
+RAID_CODES = {
+    "nonraid": 0,
+    "raid0": 1,
+    "raid1": 2,
+    "raid4": 3,
+    "raid5": 4,
+    "raid6": 5,
+    "raid6plus": 6,
+    "raid10": 7,
+}
+SUPERBLOCK_SIZE = 4096
+CHECKSUM_OFFSET = SUPERBLOCK_SIZE - 4
+CRC32C_POLY = 0x82F63B78
 
 
 def gf_mul(a: int, b: int) -> int:
@@ -50,6 +63,18 @@ def gf_inv(value: int) -> int:
 
 def coefficient(slot: int) -> int:
     return gf_pow(ALPHA, slot)
+
+
+def crc32c(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            if crc & 1:
+                crc = (crc >> 1) ^ CRC32C_POLY
+            else:
+                crc >>= 1
+    return (~crc) & 0xFFFFFFFF
 
 
 def parity_p(data_blocks: list[bytes]) -> bytes:
@@ -420,6 +445,166 @@ def build_recovery_error_vectors():
     return vectors
 
 
+def put_u16(buffer: bytearray, offset: int, value: int) -> None:
+    buffer[offset : offset + 2] = value.to_bytes(2, "little")
+
+
+def put_u32(buffer: bytearray, offset: int, value: int) -> None:
+    buffer[offset : offset + 4] = value.to_bytes(4, "little")
+
+
+def put_u64(buffer: bytearray, offset: int, value: int) -> None:
+    buffer[offset : offset + 8] = value.to_bytes(8, "little")
+
+
+def build_superblock(
+    level: str,
+    members: int,
+    stripe_blocks: int,
+    generation: int,
+    copy_id: int,
+    member_blocks: int,
+    array_uuid: bytes,
+    member_uuid: bytes,
+    fingerprint: bytes,
+) -> bytes:
+    geometry = Geometry(level, members, stripe_blocks)
+    buffer = bytearray(SUPERBLOCK_SIZE)
+    buffer[0:8] = b"OPENRAID"
+    put_u16(buffer, 8, 1)
+    put_u16(buffer, 10, 0)
+    put_u32(buffer, 12, SUPERBLOCK_SIZE)
+    put_u64(buffer, 16, generation)
+    put_u64(buffer, 24, 0)
+    buffer[32:48] = array_uuid
+    buffer[48:64] = member_uuid
+    buffer[64:96] = fingerprint
+    put_u64(buffer, 96, member_blocks)
+    put_u64(buffer, 104, 16)
+    put_u64(buffer, 112, member_blocks - 16)
+    put_u32(buffer, 120, stripe_blocks)
+    put_u32(buffer, 124, BLOCK_SIZE)
+    put_u16(buffer, 128, members)
+    put_u16(buffer, 130, geometry.data_members)
+    buffer[132] = RAID_CODES[level]
+    buffer[133] = geometry.parity_count
+    put_u16(buffer, 134, copy_id)
+    reseal(buffer)
+    return bytes(buffer)
+
+
+def reseal(buffer: bytearray) -> None:
+    checksum = crc32c(bytes(buffer[:CHECKSUM_OFFSET]))
+    put_u32(buffer, CHECKSUM_OFFSET, checksum)
+
+
+def deterministic_uuid(seed: int, width: int = 16) -> bytes:
+    return bytes(((seed * 29 + index * 17 + 3) & 0xFF) for index in range(width))
+
+
+def build_odf_superblock_vectors():
+    specs = [
+        ("nonraid", 1, 16),
+        ("raid0", 4, 8),
+        ("raid1", 2, 16),
+        ("raid4", 5, 16),
+        ("raid5", 4, 16),
+        ("raid6", 6, 16),
+        ("raid6plus", 6, 16),
+        ("raid10", 6, 8),
+        ("raid6", 6, 16),
+        ("raid5", 4, 16),
+    ]
+    vectors = []
+    for index, (level, members, stripe_blocks) in enumerate(specs):
+        generation = 1 + index * 7
+        copy_id = index % 4
+        member_blocks = 1_000_000 + index * 17
+        array_uuid = deterministic_uuid(index + 1)
+        member_uuid = deterministic_uuid(index + 101)
+        fingerprint = deterministic_uuid(index + 201, 32)
+        block = build_superblock(
+            level,
+            members,
+            stripe_blocks,
+            generation,
+            copy_id,
+            member_blocks,
+            array_uuid,
+            member_uuid,
+            fingerprint,
+        )
+        vectors.append(
+            {
+                "name": f"{level}-n{members}-s{stripe_blocks}-g{generation}-c{copy_id}",
+                "level": level,
+                "members": members,
+                "stripe_blocks": stripe_blocks,
+                "generation": generation,
+                "copy_id": copy_id,
+                "member_blocks": member_blocks,
+                "array_uuid": array_uuid.hex(),
+                "member_uuid": member_uuid.hex(),
+                "device_fingerprint": fingerprint.hex(),
+                "block_hex": block.hex(),
+            }
+        )
+    return vectors
+
+
+def corrupt_block(base: bytes, name: str, mutate, *, reseal_checksum: bool = True):
+    buffer = bytearray(base)
+    mutate(buffer)
+    if reseal_checksum:
+        reseal(buffer)
+    return {"name": name, "block_hex": bytes(buffer).hex(), "expected_error": name}
+
+
+def build_odf_corrupt_vectors():
+    base = build_superblock(
+        "raid5",
+        4,
+        16,
+        3,
+        0,
+        1_000_000,
+        deterministic_uuid(1),
+        deterministic_uuid(101),
+        deterministic_uuid(201, 32),
+    )
+    vectors = []
+
+    def add(name, mutate, reseal_checksum=True, block=None):
+        if block is not None:
+            vectors.append({"name": name, "block_hex": block.hex(), "expected_error": name})
+        else:
+            vectors.append(
+                corrupt_block(base, name, mutate, reseal_checksum=reseal_checksum)
+            )
+
+    add("InvalidMagic", lambda b: b.__setitem__(0, ord("X")))
+    add("UnsupportedVersion", lambda b: put_u16(b, 8, 2))
+    add("UnsupportedHeaderSize", lambda b: put_u32(b, 12, 2048))
+    add("ChecksumMismatch", lambda b: b.__setitem__(200, b[200] ^ 0x01), reseal_checksum=False)
+    add("UnsupportedBlockSize", lambda b: put_u32(b, 124, 512))
+    add("InvalidRaidLevel", lambda b: b.__setitem__(132, 99))
+    add("Geometry(NotEnoughMembers)", lambda b: put_u16(b, 128, 2))
+    add("GeometryFieldMismatch", lambda b: put_u16(b, 130, 2))
+    add("UnsupportedFlags", lambda b: put_u64(b, 24, 1))
+    add("InvalidGeneration", lambda b: put_u64(b, 16, 0))
+    add("InvalidCopyId", lambda b: put_u16(b, 134, 4))
+    add("ZeroUuid", lambda b: b.__setitem__(slice(32, 48), bytes(16)))
+    add("ZeroFingerprint", lambda b: b.__setitem__(slice(64, 96), bytes(32)))
+    add(
+        "InvalidMemberBlocks",
+        lambda b: (put_u64(b, 96, 63), put_u64(b, 112, 47)),
+    )
+    add("InvalidDataBounds", lambda b: put_u64(b, 104, 15))
+    add("NonZeroReserved", lambda b: b.__setitem__(200, 1))
+    add("InvalidLength", lambda b: None, reseal_checksum=False, block=base[:100])
+    return vectors
+
+
 def generate(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     outputs = {
@@ -428,6 +613,8 @@ def generate(out_dir: Path):
         "parity_vectors.json": build_parity_vectors(),
         "recovery_vectors.json": build_recovery_vectors(),
         "recovery_error_vectors.json": build_recovery_error_vectors(),
+        "odf_superblock_vectors.json": build_odf_superblock_vectors(),
+        "odf_corrupt_vectors.json": build_odf_corrupt_vectors(),
     }
     for filename, vectors in outputs.items():
         (out_dir / filename).write_text(json.dumps(vectors, indent=2) + "\n")
