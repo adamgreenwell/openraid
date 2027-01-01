@@ -45,6 +45,7 @@ A single four-bay enclosure cannot test a four-member array plus a dedicated hot
 - **macOS lane:** dedicated Apple Silicon Mac with image-backed virtual disks for early kext and crash tests. A disposable physical test volume only after the read-only and write-path gates.
 - **Linux virtual lane:** an Ubuntu Desktop ARM64 VM for fast ublk, filesystem, CLI/API, and desktop-client iteration on virtual disks. It does not test physical HBA, SMART, controller, or power-loss behavior.
 - **Windows x64 virtual lane:** a dedicated x64 Windows 11 VM on a Hyper-V host for test-signed Storport driver installation, VHDX-backed arrays, Disk Management coexistence, and Driver Verifier.
+- **Windows x64 physical lane:** a physical x64 Windows machine for real controller, driver, and power-loss validation after the VM gates. Use expendable disks only; record OS build, test-signing/Secure Boot state, controller, and disk inventory before the session.
 - **Windows ARM64 virtual lane:** user-mode application, service, CLI, installer, and UI smoke tests only. It cannot load the x64 kernel driver.
 - **Additional SAS bay:** must expose each disk individually. A hardware-RAID enclosure presenting one aggregate disk is not a valid member-test lane.
 
@@ -105,7 +106,7 @@ A release requires:
 - complete simulation/fault-injection results across all supported RAID levels;
 - Linux ublk tests on the supported kernel floor and a patched kernel within the matrix;
 - macOS kext load/unload and read/write tests on the supported OS floor;
-- x64 Windows Storport tests with Driver Verifier on the supported Windows versions;
+- x64 Windows Storport tests with Driver Verifier on the supported Windows versions, including at least one physical x64 machine;
 - clean install, upgrade, rollback, and uninstall on clean VMs for every target OS;
 - long-duration soak on an always-on machine or documented equivalent, with thermal data where hardware is involved;
 - published limitations for hardware, filesystems, and boot support.
