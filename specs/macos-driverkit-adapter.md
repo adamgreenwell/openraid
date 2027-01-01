@@ -1,6 +1,6 @@
 # macOS DriverKit adapter design
 
-**Status:** Draft v0.1 — design only. The Phase 0 RAM-disk spike ([`spikes/macos-software-scsi/`](../spikes/macos-software-scsi/README.md)) validates the DriverKit software-controller path; the real adapter does not exist yet. This design depends on [ADR 0004](../docs/decisions/0004-macos-driverkit-data-plane.md) (Proposed).
+**Status:** Draft v0.2 — design only; the issue #40 lock-order, callback-context, and race/leak/shutdown review is recorded below. The Phase 0 RAM-disk spike ([`spikes/macos-software-scsi/`](../spikes/macos-software-scsi/README.md)) validates the DriverKit software-controller path; the real adapter does not exist yet. This design depends on [ADR 0004](../docs/decisions/0004-macos-driverkit-data-plane.md) (Proposed).
 
 ## Purpose
 
@@ -42,12 +42,44 @@ The dext's user client is the only data path between the SCSI framework and the 
 5. When the helper replies (or a timeout fires), the dext completes the task on a completion dispatch queue via `ParallelTaskCompletion(completion, response)`. The completion callback and `ParallelTaskCompletion` must run on a queue other than the Default queue; target creation, which waits for probe I/O, must also be scheduled off the framework callback queues.
 6. The dext releases the data buffer only after the completion callback has been invoked. The in-flight record is removed at that point. A late helper reply for an already-completed task is discarded; the dext never completes the same task twice.
 
-The in-flight record table is protected by one short-held lock. The dext must not hold that lock while calling the user client, waiting for the helper, allocating, or invoking a completion callback. The helper owns per-array serialization; the dext holds no array state locks.
+### Request state machine and completion-once rule
 
-## Concurrency, ordering, and completion context
+Each record moves through `NEW -> VALIDATING -> IN_FLIGHT -> COMPLETING -> DONE`. `DONE` is the only terminal state; cancellation, timeout, helper failure, and deactivation are represented by terminal reasons recorded with it (`COMPLETED`, `CANCELLED`, `TIMED_OUT`, `FAILED`). A transition into `DONE` is the single completion grant:
 
-- **Framework queues:** Default (task callbacks), AuxiliaryQueue (lifecycle callbacks), a target queue (target creation/probe), and a completion queue are distinct. No framework callback blocks on helper I/O.
-- **Helper threads:** the helper performs member-disk I/O and parity work on its own queues. It may process multiple SCSI requests concurrently subject to a bounded queue depth; per-array ordering points are defined by the helper (for example, flush/FUA ordering).
+- exactly one path (helper reply, deadline timer, abort/reset, helper disconnect, or shutdown) wins the `DONE` transition under the task-table lock;
+- every other path observes `DONE` and drops its reply or notification without touching the record's buffer or action;
+- the winner removes the record from the live table, then invokes `ParallelTaskCompletion` exactly once on the completion queue;
+- the completion block releases the retained `IOBufferMemoryDescriptor` and completion `OSAction` after `ParallelTaskCompletion` has returned, and only then releases the record;
+- a valid zero-length transfer (for example TEST UNIT READY, or READ/WRITE with transfer length zero) still completes once with `fBytesTransferred = 0`; it is not an error and must not be retried internally.
+
+Task identifiers are monotonically increasing 64-bit values and are never reused while a record is live. Lookup uses both target ID and task ID, so a stale or wrong-target reply cannot match a new request. The data buffer is retained by the record from the moment it is obtained until release after completion; no code touches the buffer after release, including error and shutdown paths.
+
+### Lock order and shared state
+
+The dext has one mutable shared structure, the in-flight table, protected by one short-held task-table lock. The contract is:
+
+1. **Single dext lock, leaf only.** No other lock is acquired while the task-table lock is held, and the task-table lock is never held across a framework call, user-client call, allocation that may block, logging that may block, a wait/sleep, a dispatch sync, `ParallelTaskCompletion`, or buffer/action release.
+2. **No operation under the lock.** Validation, `UserCopyDataBuffer`, user-client submission, helper waits, completion invocation, and buffer/action release all happen outside the lock. The lock only covers a table lookup, a state transition, a record insertion/removal, and reference-count bookkeeping.
+3. **Immutable device state.** Capacity, block size, and the dext's storage allocation are fixed before task processing starts and are read without a lock. The helper's per-array state is not in the dext and is not covered by the dext lock.
+4. **Helper lock order (to be implemented and tested).** If the helper uses locks, the only permitted nesting order is `registry lock -> per-array state lock -> member-handle lock`. Locks are never acquired in reverse. No member-device I/O, user-client receive/send, disk flush, allocation, or completion callback may run while an array or member lock is held. Shared state needed for I/O (immutable geometry, refcounted member handles, current epoch/generation) is snapshotted under the lock and used after releasing it.
+5. **Per-array state serialization.** Mutating operations and ordered write/flush operations run through one serial per-array queue or equivalent serialization. Read I/O may run concurrently across stripes using immutable snapshots and refcounted handles, subject to a generation/epoch check before each member write and to the fixed queue-depth caps. Background rebuild/scrub work holds no array state lock across device I/O.
+6. **Callback contexts.** Tables in the next section list which context enters each piece of code and what it may do. No completion callback acquires the task-table lock except to remove or transition its own record before releasing it, and no callback invokes another completion while holding a lock.
+
+### Callback and queue contexts
+
+| Context | Entry points | Allowed work | Prohibited in this context |
+| --- | --- | --- | --- |
+| Framework Default queue | `UserProcessParallelTask` | Read request metadata, copy/validate CDB, allocate and insert a record, submit asynchronously, return `Request_In_Process` | Blocking on helper I/O, synchronous `ParallelTaskCompletion`, sleeping, waiting on a lock held by another thread |
+| Framework AuxiliaryQueue | Lifecycle callbacks such as `UserStartController`, `Stop` | Start/stop state transitions, schedule target creation and teardown work | Waiting for in-flight I/O to drain in the callback |
+| Dedicated target queue | `UserCreateTargetForID` and probe wait | Create target and wait for probe I/O | Running on the Default or AuxiliaryQueue, which would deadlock framework callbacks |
+| Completion queue | `ParallelTaskCompletion` invocation | Send completion, publish counters, release record/buffer/action | Waiting on device I/O, invoking framework callbacks that can re-enter synchronously |
+| Deadline timer queue | Per-record timeout | Attempt the `DONE` transition, complete once if it wins | Device I/O or buffer release outside the normal completion path |
+| User-client receive queue | Helper replies and disconnects | Validate target/task ID, transition record, dispatch completion work | Trusting helper-supplied lengths or status without validation |
+| Helper I/O workers | Member reads/writes, parity, flush | Device I/O after releasing array/member locks, report exactly one reply per task | Holding array/member locks across device I/O or callbacks |
+| Helper control/worker pool | Local control API and background jobs | Plan/apply and job work on per-array serial queues or snapshots | Blocking device I/O while holding array state locks |
+
+### Queue depth, ordering, flush, cancel, and teardown
+
 - **Queue depth and limits:** the dext reports a bounded maximum task count (`UserReportMaximumTaskCount`). Outstanding tasks, user-client messages, and helper queues all have fixed caps. When a cap is reached, new tasks complete with a retryable/appropriate SCSI error rather than growing without bound.
 - **Flush and FUA:** SYNCHRONIZE CACHE(10/16) and the FUA bit on writes become explicit flush/ordered-write requests to the helper. The helper maps them to the OpenRAID write-intent/journal contract once that implementation exists; the dext must not claim durability it did not request.
 - **Cancellation and resets:** `UserAbortTaskRequest`, `UserAbortTaskSetRequest`, `UserLogicalUnitResetRequest`, `UserTargetResetRequest`, and related callbacks mark affected in-flight records canceled, notify the helper, and complete each affected task once with the appropriate SCSI status. A reply that arrives after cancellation is discarded.
@@ -55,6 +87,27 @@ The in-flight record table is protected by one short-held lock. The dext must no
 - **Helper disconnect or crash:** all in-flight tasks fail with a clear SCSI status; the dext stops forwarding new requests until the helper reconnects. No buffer may be released twice and no completion may be dropped.
 - **Shutdown and deactivation:** on `Stop`/deactivation the dext stops accepting new tasks, cancels or completes all in-flight tasks within a bounded time, drops the user-client connection, releases its task records, buffers, and queues, and lets the host app deactivate the extension. The helper closes its user-client connection and must not access dext memory afterwards.
 - **System sleep/wake:** outstanding requests are failed or drained before sleep; the adapter must not assume the helper or member devices are available immediately after wake. This path is a qualification item, not yet tested.
+
+## Design review: races, leaks, and shutdown
+
+This section records the design-level review for issue #40. It is a review of the contracts above, not evidence that the adapter implementation satisfies them yet.
+
+| Scenario | Required invariant | Design handling | Implementation evidence still required |
+| --- | --- | --- | --- |
+| Helper reply races with abort/timeout | One completion, no double release | Both paths attempt the single `DONE` transition under the task-table lock; loser drops its notification; winner completes on the completion queue | Stress tests for reply vs abort, reply vs timeout, and abort vs timeout |
+| Late helper reply after completion | No access to released record or buffer | Completed record is removed from the live table; late reply fails lookup and is discarded; task IDs are not reused while live | Fault-injection test that delays a reply past completion and deactivation |
+| Buffer lifetime across completion | Buffer released exactly once, after last use | Record owns the +1 `IOBufferMemoryDescriptor`; completion block invokes `ParallelTaskCompletion`, then releases buffer and action, then record; error paths before record insertion release immediately | Instrumented tests covering normal, malformed, timed-out, aborted, and helper-disconnect paths |
+| Helper disconnect or crash with tasks in flight | Every task completes once and no new requests are forwarded | Receive queue marks helper unavailable, completes all live records as failed through the single-transition rule, rejects new tasks until reconnect | Reconnect test with queued, in-flight, and completing tasks |
+| Target or LUN removal while I/O is active | Affected tasks abort, unaffected LUNs keep running | Remove/mark LUN under per-array serialization, abort matching live records, reject new requests for that LUN; helper invalidates its mapping | Hot-unplug test with concurrent read/write and flush |
+| Allocation or copy failure | No leak and no stuck task | Allocate record before taking ownership, release partially acquired buffer/action on failure, complete with an appropriate error or return failure response before any async handoff | Fault-injection tests for allocation and `UserCopyDataBuffer` failures |
+| Task ID wrap or stale reply | No cross-talk between requests | Monotonic 64-bit task IDs; key includes target ID and task ID; no reuse while a record is live | Long-running/reuse test with injected stale replies |
+| Shutdown/deactivation with outstanding work | Bounded drain, no callbacks after free | Stop accepting tasks, cancel timers, fail remaining records through the single-transition rule, wait boundedly for completion blocks, release queues/records after callbacks finish | Repeated activation/deactivation under I/O; verify no outstanding records, leaked buffers, or post-free log entries |
+| Zero-length WRITE or READ | Completes once with zero bytes, no internal retry | State machine treats zero-length as a normal successful transfer when validated; the spike's observed APFS loop is an open implementation defect to diagnose with the 0.1.5 diagnostics before this design is considered validated | M1 APFS format/read-write test and SCSI error-injection tests |
+| Sleep/wake or helper restart | No completion lost or doubled | Drain/fail outstanding work before sleep; helper reconnect path shares the disconnect handling | Sleep/wake and helper-restart tests on the dedicated M1 |
+
+Design-level outcome: no unresolved lock-order, ownership, or shutdown-shape blocker was identified in this review. The open items are implementation and stress-test evidence: DR-02 (user-client limits/authentication), DR-03 (buffer lifetime under cancellation/timeout/disconnect), DR-04 (CDB parser tests/fuzz), and the Phase 0 spike's zero-length WRITE behavior. Those remain open in [`docs/security-review.md`](../docs/security-review.md) and are tracked with the macOS adapter implementation issues.
+
+## SCSI command set
 
 ## SCSI command set
 
@@ -70,7 +123,7 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 
 ## Open items
 
-- Phase 0 spike result: approval, LUN discovery, format, read/write, remove.
+- Phase 0 spike result: approval, LUN discovery, format, read/write, remove. LUN discovery is validated on the dedicated M1; APFS format/read-write is blocked by an observed zero-length WRITE loop under investigation (v0.1.5 diagnostics added).
 - Integrate `macos/OpenRAIDIdentity` (implemented) into the helper's discovery/import path and validate it against external hardware.
 - User-client transport (copy vs shared memory), queue depth, and measured throughput/latency.
 - Multi-LUN/target mapping and hot-plug/media-change behavior.
@@ -81,7 +134,9 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 
 ## Review items
 
-- Lock order and callback contexts above are reviewed against the actual implementation.
-- Verify buffer ownership/release in both normal and cancellation paths under Miri-style stress or a test harness where possible.
-- Test that no completion is dropped or duplicated across helper timeout, disconnect, abort, and deactivation.
-- Confirm the helper never blocks member I/O while holding array-state locks and that completion callbacks hold no locks.
+- [x] Design-level lock order, callback contexts, and race/leak/shutdown review recorded above (issue #40).
+- [ ] Review the lock order and callback contexts against the actual implementation and test harness.
+- [ ] Verify buffer ownership/release in both normal and cancellation paths under stress or a test harness where possible.
+- [ ] Test that no completion is dropped or duplicated across helper timeout, disconnect, abort, and deactivation.
+- [ ] Confirm the helper never blocks member I/O while holding array-state locks and that completion callbacks hold no locks.
+- [ ] Verify zero-length READ/WRITE completion behavior on the M1 spike and resolve the observed APFS loop.

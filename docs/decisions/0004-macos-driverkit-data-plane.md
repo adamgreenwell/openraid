@@ -116,8 +116,8 @@ and the alternatives below reconsidered.
   lengths, and buffer sizes before touching storage, and must fail closed with
   CHECK CONDITION/sense data on invalid requests.
 - The macOS adapter must serialize per-array state and never block device I/O
-  while holding state locks; a separate design record will cover the request,
-  cancellation, and shutdown lifecycle.
+  while holding state locks; the request, cancellation, shutdown, and lock-order
+  design record is [`specs/macos-driverkit-adapter.md`](../../specs/macos-driverkit-adapter.md).
 
 ## Review items
 

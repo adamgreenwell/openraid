@@ -17,7 +17,7 @@ These documents define normative behavior for the portable core and its consumer
 | [Read-only inspector](inspector.md) | Draft v1.0 — implemented by `openraid-inspect` | Member status, array summaries, output, exit codes, and redaction rules |
 | [Maintenance jobs](maintenance-jobs.md) | Draft v1.0 — implemented by `openraid-maintenance` plus plan requests | Certify, zero, quick-zero semantics, device contract, and support-report redaction |
 | [Control API v1](control-api.md) | Draft v1.0 — protocol and job service implemented; transports pending | Envelope, versioning, capabilities, job methods, error codes, views |
-| [macOS DriverKit adapter design](macos-driverkit-adapter.md) | Draft v0.1 — design only, depends on ADR 0004 (Proposed) | Components, user-client boundary, request ownership, concurrency, cancellation, SCSI command set, security |
+| [macOS DriverKit adapter design](macos-driverkit-adapter.md) | Draft v0.2 — design only, depends on ADR 0004 (Proposed) | Components, user-client boundary, request ownership, lock order, callback contexts, race/leak/shutdown review, cancellation, SCSI command set, security |
 
 ## Conventions
 
