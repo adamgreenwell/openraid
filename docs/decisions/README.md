@@ -18,6 +18,7 @@ The full proposal and review process, including the criteria reviewers apply, is
 | --- | --- | --- |
 | [0001](0001-project-license-and-working-name.md) | Project licence and working name | Accepted |
 | [0002](0002-portable-core-boundary.md) | Portable core boundary and freestanding policy | Accepted |
+| [0003](0003-linux-desktop-toolkit.md) | Linux desktop client toolkit and v1 scope | Accepted |
 
 ## Related
 
