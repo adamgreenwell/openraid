@@ -1,0 +1,47 @@
+name: Specification or architecture proposal
+description: Propose a change to a format, mapping rule, state machine, API contract, or cross-cutting design.
+title: "[Proposal]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for a design proposal. The process and review criteria are in
+        `docs/spec-process.md`; the ADR and specification templates are under `docs/decisions/` and `specs/`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and owning layer
+      description: What behavior is affected, and which layer owns it (format, mapping/parity, state, simulator, API, adapter, UI)?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Normative requirements, invariants, and what must never happen.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Data-safety analysis
+      description: Failure modes, crash behavior, stale/duplicate/ambiguous inputs, and refusal paths.
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility and versioning
+      description: On-disk/API impact, version bump, downgrade behavior, and migration.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Test evidence and prototypes
+      description: Oracle/vector changes, simulator cases, prototypes, or measurements.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and open questions
+      description: Other designs considered and issues still to resolve.

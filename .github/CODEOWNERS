@@ -1,0 +1,10 @@
+# Default owner for the repository.
+* @adamgreenwell
+
+# Process, security, and release gates require maintainer review.
+/.github/ @adamgreenwell
+/tools/ci/ @adamgreenwell
+/deny.toml @adamgreenwell
+/SECURITY.md @adamgreenwell
+/docs/decisions/ @adamgreenwell
+/docs/ci-release-gates.md @adamgreenwell

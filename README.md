@@ -1,6 +1,6 @@
 # OpenRAID
 
-**Status: Phase 1 in progress. The portable core's mapping, parity, and recovery layer is implemented and tested; there is no runnable array engine, kernel driver, or installer yet.**
+**Status: Phase 0/1 software foundation in progress. The portable core's ODF, mapping, parity, recovery, state-machine, simulator, fuzzing, and CI layers are implemented and tested; there is no runnable array engine, kernel driver, or installer yet.**
 
 OpenRAID is a proposed free, open-source software RAID system for **Linux, macOS, and Windows**. It creates and manages redundant arrays, exposes them as ordinary block volumes, lets the operating system provide the filesystem, and makes recovery and device health first-class features.
 
@@ -31,6 +31,12 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [CI and release gates](docs/ci-release-gates.md) | Required pull-request checks, content/dependency policy, and protected release design |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
+| [Specification process](docs/spec-process.md) | How specifications and architecture decisions are proposed, reviewed, and versioned |
+| [Architecture decisions](docs/decisions/README.md) | Accepted and proposed cross-cutting decisions |
+| [Security policy](SECURITY.md) | Private vulnerability reporting, severity, triage, and coordinated disclosure |
+| [Threat model](docs/threat-model.md) | Assets, trust boundaries, threat register, and review schedule |
+| [Lab lanes](docs/lab-lanes.md) | Lane rules, disposable-device safety, snapshot/cleanup checklist, and register template |
+| [Community guidelines](CODE_OF_CONDUCT.md) | Expected behavior and reporting route |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
 
 ## Project tracking
@@ -43,9 +49,10 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-core/src/state.rs` — deterministic import, clean/degraded/rebuilding/failed state machine, and degraded-write policy.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.
-- `specs/` — the RAID mapping/parity/range-plan and ODF v1 member-layout specifications implemented by the core.
+- `specs/` — the RAID, ODF, state-machine, simulator, and write-intent specifications; see [`specs/README.md`](specs/README.md).
+- `fuzz/` — cargo-fuzz targets for the ODF decoder, checksum-resealed validation, and control inputs.
 
-Run the core tests from the repository root with `cargo test --workspace`.
+Run the core tests from the repository root with `cargo test --workspace`. The full local check list is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Proposed shape of OpenRAID 1.0
 

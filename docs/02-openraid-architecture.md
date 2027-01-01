@@ -1,6 +1,6 @@
 # OpenRAID architecture
 
-**Status:** proposed design for review. No component described here is implemented yet.
+**Status:** proposed architecture for review. The portable core's ODF, mapping, parity, recovery, state-machine, and simulator layers are implemented under `crates/`; the daemon, control API, platform adapters, drivers, clients, and packaging described here are not implemented yet.
 
 ## Design goal
 

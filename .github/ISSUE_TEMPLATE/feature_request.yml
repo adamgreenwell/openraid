@@ -1,0 +1,36 @@
+name: Feature or work item
+description: Propose a new capability, test, tool, or documentation improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or scenario
+      description: What user or engineering problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Observable behavior and what must never happen.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Data-safety and compatibility considerations
+      description: Crash/failure modes, on-disk format or API impact, platform scope, and a rollback or refusal path.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches and why this one is preferred.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This is not a security vulnerability report (those go through the private reporting link).
+          required: true

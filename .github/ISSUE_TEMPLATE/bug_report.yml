@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a defect in code, tests, specifications, or documentation.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities here. Use the private reporting link on the issue chooser.
+        Never attach private data, credentials, or real device serials. Use synthetic test data.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing the defect.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen, and what must never happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include the exact error or output.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Steps, input bytes, seed, command, or a link to a failing test/vector.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: The commit, branch, or specification version you tested.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Portable core
+        - Simulator or test harness
+        - Specification or oracle
+        - CI, build, or tooling
+        - Documentation
+        - Platform adapter (Linux / macOS / Windows)
+        - Control plane or clients
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, toolchain, and whether this was simulation, a VM, or physical hardware. Do not include hostnames or serial numbers.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      options:
+        - label: This report contains no secrets, personal data, or real device serial numbers.
+          required: true
+        - label: I did not run destructive tests on disks holding data I cannot lose.
+          required: true
