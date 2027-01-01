@@ -4,7 +4,7 @@
 
 ## Scope
 
-This document defines the on-disk layout visible on each ODF v1 member: reserved regions, superblock copies, the superblock byte layout, checksum, and validation rules. It does not yet define array-level import conflict handling, the write-intent record format, or filesystem data.
+This document defines the on-disk layout visible on each ODF v1 member: reserved regions, superblock copies, the superblock byte layout, checksum, and validation rules. The write-intent journal that uses part of the reserved metadata region is specified in [`write-intent-journal.md`](write-intent-journal.md). Array-level import conflict handling and filesystem data are separate concerns.
 
 All multi-byte integers are little-endian. A logical block is 4096 bytes. A member's `member_blocks` value is its total capacity in logical blocks; the platform adapter is responsible for any 512-byte-sector translation.
 
@@ -125,7 +125,6 @@ ODF versioning is independent of the application version. A newer application ma
 
 ## Not yet specified
 
-- write-intent journal record layout and ordering inside the reserved metadata regions;
 - array-level reconciliation across all member superblocks;
 - mapping of volumes to member extents;
 - format-time UUID generation and device-fingerprint derivation on each OS.
@@ -133,4 +132,3 @@ ODF versioning is independent of the application version. A newer application ma
 ## Conformance vectors
 
 `tools/oracle/oracle.py` contains an independent implementation of this layout and CRC32C. It generates valid superblocks and corrupt variants. The Rust tests in `crates/openraid-core/tests/odf.rs` compare the encoder and decoder against those vectors.
-

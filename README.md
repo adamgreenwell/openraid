@@ -27,6 +27,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [ODF v1 member layout](specs/odf-v1.md) | Superblock byte layout, copy placement, CRC32C protection, reserved regions, and generation rules |
 | [Array state machine](specs/array-state.md) | Import phases, member states, availability rules, degraded-write policy, and import-evidence refusal rules |
 | [Simulator model](specs/simulator.md) | Volatile-cache crash model, fault classes, seeded injection, and file-backed device behavior |
+| [Write-intent journal](specs/write-intent-journal.md) | Mirrored journal slots, writer and recovery ordering, and crash-interleaving requirements |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [Test plan](docs/04-test-plan.md) | Storage topologies, test layers, failure scenarios, and lab lane requirements |
 | [Contributing](CONTRIBUTING.md) | Original-work rules and contribution workflow |
