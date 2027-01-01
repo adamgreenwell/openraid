@@ -1,0 +1,100 @@
+{
+  "protocol": "openraid-control",
+  "api_major": 1,
+  "api_minor": 0,
+  "job_kinds": ["scrub", "rebuild", "certify", "zero", "quick_zero"],
+  "error_codes": [
+    "invalid_request",
+    "unsupported_version",
+    "invalid_argument",
+    "not_found",
+    "conflict",
+    "invalid_state",
+    "throttle_exceeded",
+    "unsupported",
+    "internal"
+  ],
+  "methods": [
+    {"name": "capabilities", "result": "Capabilities", "fields": []},
+    {
+      "name": "create_job",
+      "result": "Job",
+      "fields": [
+        {"name": "array_uuid", "type": "str"},
+        {"name": "kind", "type": "str"},
+        {"name": "total_units", "type": "int"},
+        {"name": "throttle", "type": "dict | None", "optional": true},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "get_job",
+      "result": "Job",
+      "fields": [{"name": "job", "type": "int"}]
+    },
+    {"name": "list_jobs", "result": "Jobs", "fields": []},
+    {
+      "name": "start_job",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "pause_job",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "resume_job",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "cancel_job",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "fail_job",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "reason", "type": "str"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "report_progress",
+      "result": "Job",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "completed_units", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "available_budget",
+      "result": "Budget",
+      "fields": [
+        {"name": "job", "type": "int"},
+        {"name": "now_ms", "type": "int"}
+      ]
+    },
+    {
+      "name": "list_events",
+      "result": "Events",
+      "fields": [{"name": "after_sequence", "type": "int"}]
+    }
+  ]
+}

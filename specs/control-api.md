@@ -1,6 +1,6 @@
 # OpenRAID control API v1: protocol and job service
 
-**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a Unix-domain-socket transport with peer-UID authentication, and a Windows named-pipe transport with peer-user token checks are implemented by `openraid-control`. Generated client stubs, DACL hardening for the Windows pipe, and non-job methods (inventory, plan/apply, inspection) are still pending.
+**Status:** Draft v1.0 — protocol types, version negotiation, capability discovery, error mapping, an in-process job service, framed JSON, a typed Rust client, a generated Python client stub, a Unix-domain-socket transport with peer-UID authentication, and a Windows named-pipe transport with peer-user token checks are implemented. Windows named-pipe DACL hardening and non-job methods (inventory, plan/apply, inspection) are still pending.
 
 ## Scope
 
@@ -161,11 +161,20 @@ Each message in either direction is a four-byte little-endian length followed by
 
 `WindowsServer::new(name)` validates a pipe name with no path separators. `serve_one(service)` creates a byte-mode duplex named-pipe instance with `PIPE_REJECT_REMOTE_CLIENTS`, waits for one client, and authenticates the client by comparing the client process token's user SID with the server process token's user SID (`GetNamedPipeClientProcessId`, `OpenProcessToken`, `GetTokenInformation(TokenUser)`, `EqualSid`). A mismatched user returns `ServeOutcome::PeerRejected` with the pipe closed. The default pipe security descriptor is used; DACL hardening is still pending. `WindowsClient::connect(name)` opens the pipe and exchanges framed JSON like the Unix client.
 
-The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercised by a `windows-latest` CI job. Generated client stubs for non-Rust clients remain pending.
+The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercised by a `windows-latest` CI job.
+
+### Generated client stub
+
+The machine-readable schema is [`crates/openraid-control/schema/control-v1.json`](../crates/openraid-control/schema/control-v1.json). `tools/control/generate_client.py` renders `clients/python/openraid_control.py`, a standard-library-only Python client with:
+
+- framing helpers (`encode_frame`, `read_frame`) and `UnixSocketTransport`;
+- a `Client` class with one keyword-only wrapper per method and correlation-id handling;
+- constants for protocol, API version, job kinds, and error codes.
+
+Run `python3 tools/control/generate_client.py` after changing the schema; `--check` fails if the committed client is stale. CI runs the generator check and `clients/python/test_openraid_control.py`, which tests framing errors, method payloads, correlation ids, error responses, and id mismatch handling. The Python client is a Unix-socket client; a Windows named-pipe transport for Python is not generated yet (use the Rust client or extend the transport).
 
 ## Pending work
 
-- Generated client stubs for non-Rust clients (a typed Rust client wrapper is implemented).
 - Windows named-pipe DACL hardening beyond the default security descriptor.
 - Methods for inventory, inspection, plan/apply, confirmations, audit events, and capability-gated maintenance.
 - Framing, maximum message size, timeouts, and connection lifecycle rules for streaming events.
@@ -173,7 +182,7 @@ The Windows transport is compile-checked on `x86_64-pc-windows-msvc` and exercis
 
 ## Conformance evidence
 
-`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, and invalid pipe names.
+`crates/openraid-control/tests/protocol.rs` covers typed request/response JSON round-trips, capability discovery, the full job lifecycle through JSON requests, event filtering, version rejection, malformed/unknown/extra-field requests, and stable mapping of job errors to control error codes. `tests/transport.rs` covers frame round-trips and rejection cases, the in-process typed client, response-id/JSON protocol errors, Unix socket permissions, authenticated request/response serving, wrong-UID rejection, refusal to replace non-socket paths, and (on Windows) named-pipe serving, same-user token authentication, and invalid pipe names. `clients/python/test_openraid_control.py` covers the generated Python client stub.
 
 ## Change log
 

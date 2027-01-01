@@ -60,7 +60,8 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-jobs` — deterministic long-running job state with pause/resume/cancel, token-bucket throttling, checksummed checkpoints, a file-backed durable store, restart restoration, conflict prevention, and an in-memory event stream.
 - `crates/openraid-inspect` — read-only `openraid-inspect` tool and library for ODF member images; reads only superblock copies, redacts full fingerprints, and never imports or writes.
 - `crates/openraid-maintenance` — certify, zero, and quick-zero runners over a block-device trait, integrated with job progress and plan/apply maintenance requests; none is described as a secure erase.
-- `crates/openraid-control` — versioned JSON control protocol types, an in-process job service, framed JSON, a typed Rust client, a Unix socket transport with peer-UID authentication, and a Windows named-pipe transport with peer-user token checks; generated stubs remain pending.
+- `crates/openraid-control` — versioned JSON control protocol types, an in-process job service, framed JSON, a typed Rust client, a Unix socket transport with peer-UID authentication, and a Windows named-pipe transport with peer-user token checks.
+- `clients/python` — generated control client stub plus its generator/schema consistency tests.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `crates/openraid-ffi` — allocation-free C ABI with versioned header, opaque handles, caller-owned buffers, Rust boundary tests, and a freestanding static-library C smoke test.
 - `tools/oracle` — independent Python oracle and deterministic conformance-vector generator.

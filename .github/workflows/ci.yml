@@ -24,6 +24,10 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace
+      - name: Generated control client checks
+        run: |
+          python3 tools/control/generate_client.py --check
+          python3 clients/python/test_openraid_control.py
 
   hygiene:
     name: Content hygiene
