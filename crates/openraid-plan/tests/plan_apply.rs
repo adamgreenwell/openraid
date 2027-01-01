@@ -662,3 +662,105 @@ fn world_digest_is_order_stable_for_arrays_but_not_member_order() {
     other_order.unassigned_members.reverse();
     assert_eq!(with_unassigned_order.digest(), other_order.digest());
 }
+
+#[test]
+fn maintenance_plans_target_unassigned_members_and_clear_generation() {
+    // Certify and zero affect the whole device; quick-zero only metadata.
+    for (request, area, count, warning) in [
+        (
+            PlanRequest::CertifyDevice {
+                member: identity(1),
+            },
+            AffectedArea::WholeDevice,
+            1024u64,
+            PlanWarning::DeviceDataWillBeOverwritten,
+        ),
+        (
+            PlanRequest::ZeroDevice {
+                member: identity(1),
+            },
+            AffectedArea::WholeDevice,
+            1024u64,
+            PlanWarning::DeviceDataWillBeOverwritten,
+        ),
+        (
+            PlanRequest::QuickZeroDevice {
+                member: identity(1),
+            },
+            AffectedArea::Metadata,
+            16u64,
+            PlanWarning::OdfMetadataWillBeClearedByQuickZero,
+        ),
+    ] {
+        let mut world = world_with_unassigned();
+        let plan = Plan::generate(&request, &world).expect("maintenance plan");
+        assert_eq!(plan.observations.len(), 1);
+        assert_eq!(plan.observations[0].identity, identity(1));
+        assert_eq!(plan.observations[0].state, MemberState::InSync);
+        assert_eq!(plan.capacity_blocks, None);
+        assert_eq!(plan.warnings, vec![warning, PlanWarning::NotSecureErase]);
+        if area == AffectedArea::WholeDevice {
+            assert_eq!(plan.affected_ranges.len(), 1);
+            assert_eq!(plan.affected_ranges[0].area, AffectedArea::WholeDevice);
+            assert_eq!(plan.affected_ranges[0].start_block, 0);
+            assert_eq!(plan.affected_ranges[0].block_count, count);
+        } else {
+            assert_eq!(plan.affected_ranges.len(), 2);
+            for (index, range) in plan.affected_ranges.iter().enumerate() {
+                assert_eq!(range.area, AffectedArea::Metadata);
+                assert_eq!(range.block_count, count);
+                assert_eq!(range.start_block, if index == 0 { 0 } else { 1008 });
+            }
+        }
+        let confirmation = plan.confirm(10, 60).expect("confirmation");
+        let mut audit = AuditLog::new();
+        let entry = apply_plan(&plan, &confirmation, &mut world, 20, "erin", &mut audit)
+            .expect("apply maintenance");
+        assert_eq!(entry.sequence, 1);
+        assert_eq!(entry.operation, plan.operation);
+        assert_eq!(world.revision, 1);
+        assert_eq!(world.unassigned_members.len(), 4);
+        assert_eq!(world.unassigned_members[0].generation, 0);
+        assert!(world.arrays.is_empty());
+    }
+
+    // Members belonging to an array cannot be targeted directly.
+    let attached = created_world();
+    for request in [
+        PlanRequest::CertifyDevice {
+            member: identity(1),
+        },
+        PlanRequest::ZeroDevice {
+            member: identity(1),
+        },
+        PlanRequest::QuickZeroDevice {
+            member: identity(1),
+        },
+    ] {
+        assert_eq!(
+            Plan::generate(&request, &attached),
+            Err(PlanError::MemberNotAvailable)
+        );
+    }
+
+    let mut missing = world_with_unassigned();
+    missing.unassigned_members[0].state = MemberState::Missing;
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::ZeroDevice {
+                member: identity(1)
+            },
+            &missing
+        ),
+        Err(PlanError::MemberNotAvailable)
+    );
+    assert_eq!(
+        Plan::generate(
+            &PlanRequest::CertifyDevice {
+                member: MemberIdentity::new([0u8; 16], fingerprint(1)),
+            },
+            &missing
+        ),
+        Err(PlanError::InvalidMemberIdentity)
+    );
+}

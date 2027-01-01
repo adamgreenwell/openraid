@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 
 use openraid_core::{CopySetError, Geometry, SUPERBLOCK_SIZE, select_superblock};
 
+mod support;
+
+pub use support::{Redactor, SupportJob, SupportMember, SupportReport};
+
 pub const BLOCK_SIZE: usize = 4096;
 pub const MIN_MEMBER_BLOCKS: u64 = 64;
 

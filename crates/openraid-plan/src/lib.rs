@@ -221,6 +221,15 @@ pub enum PlanRequest {
         array_uuid: Uuid,
         enabled: bool,
     },
+    CertifyDevice {
+        member: MemberIdentity,
+    },
+    ZeroDevice {
+        member: MemberIdentity,
+    },
+    QuickZeroDevice {
+        member: MemberIdentity,
+    },
 }
 
 /// Resolved mutation stored in a plan.
@@ -241,6 +250,15 @@ pub enum PlanOperation {
         array_uuid: Uuid,
         enabled: bool,
     },
+    CertifyDevice {
+        member: MemberIdentity,
+    },
+    ZeroDevice {
+        member: MemberIdentity,
+    },
+    QuickZeroDevice {
+        member: MemberIdentity,
+    },
 }
 
 /// Area of a member affected by a plan.
@@ -250,6 +268,8 @@ pub enum AffectedArea {
     Metadata,
     /// Data area blocks in absolute member-block coordinates (16..N-16).
     DataArea,
+    /// Every block of the member device (0..N).
+    WholeDevice,
 }
 
 /// One contiguous affected block range on a member.
@@ -278,6 +298,12 @@ pub enum PlanWarning {
     ExplicitDegradedWrites,
     /// Some array members were not in sync and are not modified by this plan.
     UnavailableMembersNotModified { count: u32 },
+    /// The whole device data area and metadata will be overwritten.
+    DeviceDataWillBeOverwritten,
+    /// Quick-zero clears ODF metadata but leaves the data area untouched.
+    OdfMetadataWillBeClearedByQuickZero,
+    /// The operation is not a secure erase.
+    NotSecureErase,
 }
 
 /// Observed state of a member included in the plan.
@@ -461,6 +487,33 @@ fn validate_array_shape(array: &ArraySnapshot) -> Result<(), PlanError> {
         data_blocks(member.member_blocks)?;
     }
     Ok(())
+}
+
+fn maintenance_member<'a>(
+    world: &'a WorldSnapshot,
+    identity: &MemberIdentity,
+) -> Result<&'a MemberSnapshot, PlanError> {
+    if !identity.is_valid() {
+        return Err(PlanError::InvalidMemberIdentity);
+    }
+    if world.arrays.iter().any(|array| {
+        array.members.iter().any(|member| {
+            member.member_uuid == identity.member_uuid
+                || member.device_fingerprint == identity.device_fingerprint
+        })
+    }) {
+        return Err(PlanError::MemberNotAvailable);
+    }
+    let member = world
+        .unassigned_members
+        .iter()
+        .find(|member| member.identity() == *identity)
+        .ok_or(PlanError::MemberNotAvailable)?;
+    if member.state != MemberState::InSync {
+        return Err(PlanError::MemberNotAvailable);
+    }
+    data_blocks(member.member_blocks)?;
+    Ok(member)
 }
 
 fn observations(array: &ArraySnapshot) -> Vec<MemberObservation> {
@@ -664,6 +717,54 @@ fn create_plan(request: &PlanRequest, world: &WorldSnapshot) -> Result<Plan, Pla
                 None,
             )
         }
+        PlanRequest::CertifyDevice { member } | PlanRequest::ZeroDevice { member } => {
+            let target = maintenance_member(world, member)?;
+            let operation = match request {
+                PlanRequest::CertifyDevice { member } => {
+                    PlanOperation::CertifyDevice { member: *member }
+                }
+                PlanRequest::ZeroDevice { member } => PlanOperation::ZeroDevice { member: *member },
+                _ => unreachable!(),
+            };
+            (
+                operation,
+                vec![MemberObservation {
+                    identity: *member,
+                    state: target.state,
+                    generation: target.generation,
+                    member_blocks: target.member_blocks,
+                }],
+                vec![AffectedRange {
+                    member_uuid: member.member_uuid,
+                    area: AffectedArea::WholeDevice,
+                    start_block: 0,
+                    block_count: target.member_blocks,
+                }],
+                vec![
+                    PlanWarning::DeviceDataWillBeOverwritten,
+                    PlanWarning::NotSecureErase,
+                ],
+                None,
+            )
+        }
+        PlanRequest::QuickZeroDevice { member } => {
+            let target = maintenance_member(world, member)?;
+            (
+                PlanOperation::QuickZeroDevice { member: *member },
+                vec![MemberObservation {
+                    identity: *member,
+                    state: target.state,
+                    generation: target.generation,
+                    member_blocks: target.member_blocks,
+                }],
+                metadata_ranges(member, target.member_blocks)?,
+                vec![
+                    PlanWarning::OdfMetadataWillBeClearedByQuickZero,
+                    PlanWarning::NotSecureErase,
+                ],
+                None,
+            )
+        }
     };
 
     let mut plan = Plan {
@@ -694,6 +795,9 @@ fn encode_warning(encoder: &mut Encoder, warning: PlanWarning) {
             encoder.u8(7);
             encoder.u32(count);
         }
+        PlanWarning::DeviceDataWillBeOverwritten => encoder.u8(8),
+        PlanWarning::OdfMetadataWillBeClearedByQuickZero => encoder.u8(9),
+        PlanWarning::NotSecureErase => encoder.u8(10),
     }
 }
 
@@ -731,6 +835,18 @@ fn compute_plan_digest(plan: &Plan) -> [u8; 32] {
             encoder.bytes(array_uuid);
             encoder.bool(*enabled);
         }
+        PlanOperation::CertifyDevice { member } => {
+            encoder.u8(5);
+            encoder.identity(member);
+        }
+        PlanOperation::ZeroDevice { member } => {
+            encoder.u8(6);
+            encoder.identity(member);
+        }
+        PlanOperation::QuickZeroDevice { member } => {
+            encoder.u8(7);
+            encoder.identity(member);
+        }
     }
     match plan.capacity_blocks {
         Some(value) => {
@@ -752,6 +868,7 @@ fn compute_plan_digest(plan: &Plan) -> [u8; 32] {
         encoder.u8(match range.area {
             AffectedArea::Metadata => 0,
             AffectedArea::DataArea => 1,
+            AffectedArea::WholeDevice => 2,
         });
         encoder.u64(range.start_block);
         encoder.u64(range.block_count);
@@ -788,6 +905,11 @@ fn request_from_operation(operation: &PlanOperation) -> PlanRequest {
             array_uuid: *array_uuid,
             enabled: *enabled,
         },
+        PlanOperation::CertifyDevice { member } => PlanRequest::CertifyDevice { member: *member },
+        PlanOperation::ZeroDevice { member } => PlanRequest::ZeroDevice { member: *member },
+        PlanOperation::QuickZeroDevice { member } => {
+            PlanRequest::QuickZeroDevice { member: *member }
+        }
     }
 }
 
@@ -858,6 +980,17 @@ fn apply_operation(operation: &PlanOperation, world: &mut WorldSnapshot) -> Resu
                 .find(|array| &array.array_uuid == array_uuid)
                 .ok_or(ApplyError::PlanMismatch)?;
             array.degraded_writes_enabled = *enabled;
+            Ok(())
+        }
+        PlanOperation::CertifyDevice { member }
+        | PlanOperation::ZeroDevice { member }
+        | PlanOperation::QuickZeroDevice { member } => {
+            let target = world
+                .unassigned_members
+                .iter_mut()
+                .find(|snapshot| snapshot.identity() == *member)
+                .ok_or(ApplyError::PlanMismatch)?;
+            target.generation = 0;
             Ok(())
         }
     }

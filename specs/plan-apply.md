@@ -34,12 +34,14 @@ Supported plan requests in v1:
 | `DeleteArray { array_uuid }` | Array exists and its member count matches its geometry | Metadata ranges for members in state `InSync` only | `ArrayMetadataWillBeCleared`; `UnavailableMembersNotModified { count }` if any member is not in sync |
 | `EraseVolume { array_uuid }` | Array exists, phase is `Clean`, and every member is `InSync`; member capacities are equal | One `DataArea` range per member: blocks `16..N-16` (absolute member blocks) | `DataAreaWillBeErased { blocks_per_member }` |
 | `SetDegradedWrites { array_uuid, enabled }` | Array exists. Enabling requires phase `Degraded` or `Rebuilding` and the override currently off. Disabling requires the override currently on. | None | When enabling: `ExplicitDegradedWrites` and `DegradedArray`; none when disabling |
+| `CertifyDevice { member }` / `ZeroDevice { member }` | Member is unassigned, present (`InSync`), has valid ODF capacity, and is not part of any array | Whole device: blocks `0..N` (absolute member blocks) | `DeviceDataWillBeOverwritten`, `NotSecureErase` |
+| `QuickZeroDevice { member }` | Same as above | ODF metadata blocks `0..16` and `N-16..N` (absolute member blocks) | `OdfMetadataWillBeClearedByQuickZero`, `NotSecureErase` |
 
 Plans include an observation for every involved member: identity, state, observed generation, and capacity. `capacity_blocks` is the logical usable capacity for `CreateArray` and `None` for other operations.
 
-Adding or removing a member, scheduling jobs, and formatting a filesystem are not part of this v1 operation set. They will be separate requests with their own precondition analysis and affected-range rules.
+Adding or removing a member, scheduling jobs, and formatting a filesystem are not part of this v1 operation set. They will be separate requests with their own precondition analysis and affected-range rules. Maintenance execution itself is defined in [`maintenance-jobs.md`](maintenance-jobs.md).
 
-Affected ranges use **absolute member-block coordinates** for this engine, matching ODF metadata and data-area boundaries. This is distinct from the data-area-relative mapping coordinates in [`raid-semantics.md`](raid-semantics.md).
+Affected ranges use **absolute member-block coordinates** for this engine, matching ODF metadata and data-area boundaries. `AffectedArea` values are `Metadata`, `DataArea`, and `WholeDevice`. This is distinct from the data-area-relative mapping coordinates in [`raid-semantics.md`](raid-semantics.md).
 
 ## Plan digest and confirmation
 
@@ -74,6 +76,7 @@ Nothing is mutated on any failure. The expiry instant itself is valid. A plan/co
 - **DeleteArray:** the array is removed and its member snapshots move to `unassigned_members` with their states preserved, sorted by `(member_uuid, device_fingerprint)`.
 - **EraseVolume:** data content is not modeled; the world structure is unchanged apart from the revision bump.
 - **SetDegradedWrites:** the array's flag is set to the requested value.
+- **CertifyDevice / ZeroDevice / QuickZeroDevice:** the target unassigned member's observed generation is reset to `0`; it remains unassigned and arrays are unchanged. The revision bump records the maintenance.
 
 ## Audit log
 
@@ -105,12 +108,12 @@ Every successful apply appends exactly one entry. The in-memory engine cannot pr
 
 - No device I/O, control transport, authentication, or authorization is defined here. The control API must authenticate the actor and authorize the request.
 - `WorldSnapshot` is modeled state, not a substitute for validating actual superblocks and member identities at execution time. Adapters must re-verify hardware identity and capacity before writing and must abort on any mismatch.
-- Add/remove member, job scheduling, filesystem formatting, and rebuild are separate operations.
+- Add/remove member, job scheduling, maintenance execution, filesystem formatting, and rebuild are separate operations.
 - Audit persistence, plan storage, and signed audit chains are daemon concerns.
 
 ## Conformance evidence
 
-`crates/openraid-plan/tests/plan_apply.rs` covers plan content, metadata and data ranges, capacities, warnings, confirmation TTL/expiry/binding, tampered and forged plans, stale state, replay rejection, create/delete/erase/degraded-write validation and apply, audit sequencing, and canonical world-digest behavior. SHA-256 known vectors are tested in `crates/openraid-plan/src/sha256.rs`.
+`crates/openraid-plan/tests/plan_apply.rs` covers plan content, metadata/data/whole-device ranges, capacities, warnings, confirmation TTL/expiry/binding, tampered and forged plans, stale state, replay rejection, create/delete/erase/degraded-write/maintenance validation and apply, audit sequencing, and canonical world-digest behavior. SHA-256 known vectors are tested in `crates/openraid-plan/src/sha256.rs`.
 
 ## Change log
 

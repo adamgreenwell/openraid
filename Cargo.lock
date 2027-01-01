@@ -36,6 +36,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "openraid-maintenance"
+version = "0.1.0"
+dependencies = [
+ "openraid-core",
+ "openraid-jobs",
+ "openraid-sim",
+]
+
+[[package]]
 name = "openraid-plan"
 version = "0.1.0"
 dependencies = [

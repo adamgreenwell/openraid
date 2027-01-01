@@ -4,6 +4,7 @@ members = [
     "crates/openraid-core",
     "crates/openraid-inspect",
     "crates/openraid-jobs",
+    "crates/openraid-maintenance",
     "crates/openraid-plan",
     "crates/openraid-sim",
 ]
