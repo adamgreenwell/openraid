@@ -1,0 +1,50 @@
+name: OpenRAIDVirtualDiskSpike
+
+options:
+  bundleIdPrefix: com.adamgreenwell
+  deploymentTarget:
+    macOS: "27.3"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    # Set your development team here or pass DEVELOPMENT_TEAM=... to xcodebuild.
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  OpenRAIDVirtualDisk:
+    type: driver-extension
+    platform: macOS
+    sources:
+      - path: Dext
+        includes: ["*.iig", "*.cpp"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adamgreenwell.openraid.VirtualDisk
+        PRODUCT_NAME: com.adamgreenwell.openraid.VirtualDisk
+        INFOPLIST_FILE: Dext/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Dext/OpenRAIDVirtualDisk.entitlements
+        SDKROOT: driverkit
+        DRIVERKIT_DEPLOYMENT_TARGET: "27.3"
+        OTHER_LDFLAGS: ["-framework", "SCSIControllerDriverKit"]
+
+  OpenRAIDHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: Host
+    dependencies:
+      - target: OpenRAIDVirtualDisk
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adamgreenwell.openraid
+        PRODUCT_NAME: OpenRAIDHost
+        INFOPLIST_FILE: Host/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Host/OpenRAIDHost.entitlements
+        ENABLE_HARDENED_RUNTIME: true
