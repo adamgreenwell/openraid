@@ -1,14 +1,14 @@
 # OpenRAID user manual (pre-release)
 
-**Status:** pre-release. There is no installable OpenRAID release yet: no storage service, platform adapter, driver, installed `openraidd`/`openraidctl` package, or desktop application ships today. The source tree includes a Unix control daemon (`openraidd`) for the job/event control API. This manual documents what the source tree provides, how to use it safely, and what is not yet available. It will be expanded as the platform layers and packaging land.
+**Status:** pre-release. There is no installable OpenRAID release yet: no storage service, platform adapter, driver, installed `openraidd`/`openraidctl` package, or desktop application ships today. The source tree includes a Unix control daemon (`openraidd`) for the job/event control API and a read-only macOS identity-mapping package (`macos/OpenRAIDIdentity`). This manual documents what the source tree provides, how to use it safely, and what is not yet available. It will be expanded as the platform layers and packaging land.
 
 > **Safety first:** OpenRAID is storage software under active development. Do not use the current source tree to write to disks that contain data you cannot lose. There is no repair tool and no supported way to create or mount an array on real disks yet. Start with the [recovery runbooks](recovery-runbooks.md) if you are investigating existing member disks.
 
 ## 1. Before you start
 
 - **No supported release exists.** No binary package, installer, service, kernel extension, driver, or signed release artifact has been published. Builds from `main` are for development and evaluation with synthetic images.
-- **Build requirements:** Rust stable **1.101.0** and Cargo (workspace edition 2024), Python 3 for the generator and client tests, and a C compiler for the C ABI smoke test. No nightly toolchain is required for normal builds; Miri and cargo-fuzz use nightly.
-- **What CI covers:** the main test suite runs on Ubuntu, the C ABI smoke test and sanitizer run on Ubuntu, and the Windows named-pipe transport runs on a Windows runner. macOS socket code is tested locally when a macOS host is available.
+- **Build requirements:** Rust stable **1.101.0** and Cargo (workspace edition 2024), Python 3 for the generator and client tests, and a C compiler for the C ABI smoke test. The macOS identity package also needs the Swift toolchain from Xcode on macOS 13 or newer. No nightly toolchain is required for normal builds; Miri and cargo-fuzz use nightly.
+- **What CI covers:** the main test suite runs on Ubuntu, the C ABI smoke test and sanitizer run on Ubuntu, the Windows named-pipe transport runs on a Windows runner, and the macOS identity package's Swift tests run on a macOS runner. The DriverKit/system-extension spike and other macOS-only code are tested locally on the dedicated M1.
 - **Supported host platforms today:** none as a working array system. The portable core has no OS dependencies; platform adapters are future work (see section 3).
 
 ## 2. Installation
@@ -24,6 +24,7 @@ cargo test --workspace
 cargo build --release -p openraid-inspect
 cargo build --release -p openraid-control --bin openraidctl
 cargo build --release -p openraid-control --bin openraidd
+swift test --package-path macos/OpenRAIDIdentity
 ```
 
 Useful development checks (see [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list):
@@ -37,7 +38,7 @@ python3 tools/ci/content_hygiene.py
 cargo deny check
 ```
 
-The workspace builds three command-line programs: `openraid-inspect`, `openraidctl`, and the Unix control daemon `openraidd` (Windows builds of `openraidd` exit with a not-implemented message). The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
+The Rust workspace builds three command-line programs: `openraid-inspect`, `openraidctl`, and the Unix control daemon `openraidd` (Windows builds of `openraidd` exit with a not-implemented message). The macOS identity package adds the Swift-built `openraid-identity` CLI. The other crates are libraries used by tests and integrators, plus the generated Python control client stub under `clients/python`.
 
 ## 3. Platforms, filesystems, and RAID levels
 
@@ -50,6 +51,8 @@ No storage data path exists yet on any platform. The planned adapters are:
 - **Windows:** an x64 Storport virtual miniport, with test-signing and production-signing plans.
 
 Until those adapters, the storage service, and packaging exist, OpenRAID cannot create, import, expose, or mount an array on a real system.
+
+One part of the macOS read-only path exists ahead of the driver: the read-only [`macos/OpenRAIDIdentity`](../macos/OpenRAIDIdentity/README.md) package enumerates physical disks and partitions through IOKit and Disk Arbitration and maps them to stable member fingerprints (serial/WWN, capacity, and interface). It never opens device nodes or exposes arrays, and BSD names are treated only as session-local handles.
 
 ### Filesystems
 

@@ -7,7 +7,7 @@
 - There is no OpenRAID release candidate, beta, or 1.0. No packaged binary, installer, package repository, or supported build is published.
 - There is no privileged daemon or system service, no systemd unit, no Windows service, and no macOS helper or System Extension packaging.
 - There is no `openraidctl` command, Linux desktop client, macOS app, or Windows desktop client. For the Linux desktop decision and scope, see [ADR 0003](decisions/0003-linux-desktop-toolkit.md).
-- The workspace builds two command-line programs: `openraid-inspect` and `openraidctl`. `openraidctl` covers only the job and event methods the control API advertises; inventory, inspection, plan/apply, and array lifecycle commands do not exist yet.
+- The Rust workspace builds `openraid-inspect`, `openraidctl`, and the Unix control daemon `openraidd`. `openraidctl` covers only the job and event methods the control API advertises; inventory, inspection, plan/apply, and array lifecycle commands do not exist yet. The macOS identity package adds the Swift-built `openraid-identity` CLI.
 - No signing key is configured and no signed tag, signed manifest, or signed package exists. The release procedure documents the gates in [`release-process.md`](release-process.md); package and binary reproducibility has not been verified because no packages are built.
 
 ## Platform data paths
@@ -16,8 +16,9 @@
 - No array can be created, imported, exposed as a block device, mounted, or rebuilt on a real system.
 - No platform feasibility gate has been completed: Linux `ublk` on a target kernel and Windows test-signing have not been exercised in this repository. The macOS DriverKit spike is provisioned, signed with development profiles, and reaches the system-approval stage on the dedicated M1, but the virtual disk has not yet been exercised end to end and the distribution entitlement is pending.
 - The Windows driver signing route, planned support matrix, and uninstall policy are documented in [`windows-driver-signing.md`](windows-driver-signing.md); no Windows Partner Center signing account, EV certificate, driver, or installer exists yet.
+- macOS member identity mapping is implemented as a read-only Swift package and `openraid-identity` CLI under [`macos/OpenRAIDIdentity`](../macos/OpenRAIDIdentity/README.md): IOKit/Disk Arbitration enumeration, serial/WWN/capacity/interface identity, canonical SHA-256 fingerprinting, duplicate detection, and BSD-object-to-member resolution. Only the internal Apple Fabric disk has been exercised live on macOS; external/SAS hardware and integration into a helper, daemon, or adapter remain pending. It does not expose or mount arrays.
 - No virtual-machine integration suite, physical hardware validation, or lab-lane evidence exists yet. Linux, macOS, Windows, and hardware compatibility matrices are future work.
-- The main CI suite runs on Ubuntu; Windows named-pipe tests run on a Windows runner. macOS code paths are not continuously exercised in CI.
+- The main CI suite runs on Ubuntu; Windows named-pipe tests run on a Windows runner; the macOS identity package's Swift tests run on a macOS runner. The DriverKit/system-extension spike and other macOS-only code are tested locally on the dedicated M1.
 
 ## Arrays and operations
 

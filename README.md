@@ -36,6 +36,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [Control API v1](specs/control-api.md) | Versioned JSON envelope, capability discovery, job methods, error codes, and compatibility rules |
 | [`openraidctl`](docs/openraidctl.md) | Scriptable CLI for the control API: job and event commands, JSON output, exit codes, and shell completions |
 | [`openraidd`](docs/openraidd.md) | Unix control daemon: private socket directory, bounded concurrent accept loop, timeouts, sanitized logging, and graceful shutdown |
+| [macOS member identity mapping](macos/OpenRAIDIdentity/README.md) | Read-only Swift package and `openraid-identity` tool mapping macOS disks and volumes to stable fingerprints via IOKit and Disk Arbitration |
 | [Development pipeline](docs/03-development-pipeline.md) | Phased workflow, testing, signing, release gates, and first tasks |
 | [CI and release gates](docs/ci-release-gates.md) | Required pull-request checks, content/dependency policy, and protected release design |
 | [Release process](docs/release-process.md) | Build environment, SBOM, checksum tooling, signed tag/manifest procedure, and current signing gates |
@@ -71,6 +72,7 @@ Delivery work is tracked in the public [OpenRAID Roadmap](https://github.com/use
 - `crates/openraid-inspect` — read-only `openraid-inspect` tool and library for ODF member images; reads only superblock copies, redacts full fingerprints, and never imports or writes.
 - `crates/openraid-maintenance` — certify, zero, and quick-zero runners over a block-device trait, integrated with job progress and plan/apply maintenance requests; none is described as a secure erase.
 - `crates/openraid-control` — versioned JSON control protocol types, an in-process job service, framed JSON, a typed Rust client, a Unix socket transport with peer-UID authentication, a Windows named-pipe transport with peer-user token checks, the `openraidctl` job/event CLI, and (on Unix) the `openraidd` control daemon with a bounded concurrent accept loop, deadlined connections, and private runtime-directory policy.
+- `macos/OpenRAIDIdentity` — Swift package and `openraid-identity` CLI for stable macOS member identity mapping: IOKit/Disk Arbitration disk and volume enumeration, serial/WWN/capacity/interface collection, canonical fingerprinting, conflict detection, and BSD-object-to-member resolution.
 - `clients/python` — generated control client stub plus its generator/schema consistency tests.
 - `crates/openraid-sim` — deterministic memory/file-backed member disks with crash, torn-write, timeout, disappearance, and seeded fault injection.
 - `crates/openraid-ffi` — allocation-free C ABI with versioned header, opaque handles, caller-owned buffers, Rust boundary tests, and a freestanding static-library C smoke test.

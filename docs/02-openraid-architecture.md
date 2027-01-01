@@ -1,6 +1,6 @@
 # OpenRAID architecture
 
-**Status:** proposed architecture for review. The portable core's ODF, mapping, parity, recovery, state-machine, and simulator layers are implemented under `crates/`, along with the job-facing part of the control API and a Unix control daemon (`openraidd`); the storage service, platform adapters, drivers, clients, and packaging described here are not implemented yet.
+**Status:** proposed architecture for review. The portable core's ODF, mapping, parity, recovery, state-machine, and simulator layers are implemented under `crates/`, along with the job-facing part of the control API, a Unix control daemon (`openraidd`), and a read-only macOS member identity-mapping package (`macos/OpenRAIDIdentity`); the storage service, platform adapters, drivers, clients, and packaging described here are not implemented yet.
 
 ## Design goal
 

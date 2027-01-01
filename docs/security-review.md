@@ -6,7 +6,7 @@
 
 **Reviewed commit:** `b169b08` (initial software-only scope)
 
-**Status:** initial review completed for the implemented software-only components, with a same-day addendum covering the Unix control daemon (`openraidd`) and its accept loop, endpoint policy, and logging. The platform-layer review is still pending because the privileged storage service, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
+**Status:** initial review completed for the implemented software-only components, with same-day addenda covering the Unix control daemon (`openraidd`) and its accept loop, endpoint policy, and logging, and the read-only macOS identity-mapping package (`macos/OpenRAIDIdentity`). The platform-layer review is still pending because the privileged storage service, platform adapters, drivers, installers, update paths, and signing infrastructure do not exist yet. This record does not close issue #84 and does not certify a release.
 
 ## Scope
 
@@ -16,6 +16,7 @@ In scope:
 - `openraid-sim`, `openraid-plan`, `openraid-jobs`, `openraid-inspect`, `openraid-maintenance`, `openraid-ffi`, and `openraid-control`;
 - the local control transports (Unix-domain sockets and Windows named pipes), the in-process job service, and the generated Python client stub;
 - the Unix control daemon (`openraidd`): private socket-directory/liveness policy, bounded concurrent accept loop, per-connection deadlines, sanitized logging, and graceful shutdown (see the addendum);
+- the read-only macOS identity-mapping Swift package (`macos/OpenRAIDIdentity`): IOKit/Disk Arbitration enumeration, normalization, fingerprint derivation, conflict detection, and BSD-object-to-member mapping (see the addendum);
 - CI configuration, dependency policy, content hygiene, and the SBOM/checksum/release-metadata tooling.
 
 Out of scope because the components do not exist yet:
@@ -51,6 +52,7 @@ Method:
 | Control protocol | Strict request schema, unknown-field rejection, version negotiation, frame-size cap, correlation ids | No protocol bypass found; resource limits are enforced in the service and daemon (SR-02 fixed) |
 | Unix transport | Mode 0600 socket, peer-UID authentication, private-directory helper, refusal to replace non-socket paths, cleanup | No finding; SR-03 fixed with the daemon's use of the private-directory, live-socket, and stale-socket policy |
 | Unix control daemon | Bounded concurrent accept loop continues after peer rejection; per-connection idle and request read/write deadlines; one shared service mutex held only during dispatch; sanitized bounded log text; no request bodies or member identifiers logged; graceful shutdown removes the socket | No finding; SR-04 fixed (accept loop and timeouts) |
+| macOS identity mapping | Read-only IOKit/Disk Arbitration enumeration (no device-node access or I/O); SHA-256 over durable identifiers, capacity, and interface only; transient BSD names, paths, and media/volume UUIDs excluded; missing hardware identifiers or duplicate values are not import-eligible; output sensitivity documented | No finding (see addendum) |
 | Windows transport | Duplex byte-mode pipe, remote-client rejection, protected user-only DACL, peer-user SID check | SR-01 fixed during this review |
 | CI and supply chain | Locked dependencies, `cargo deny`, content hygiene, no secrets in pull-request jobs, SBOM and checksum artifacts | No new finding; signing, provenance, and protected-environment settings remain release gates |
 
@@ -105,6 +107,21 @@ Reviewed:
 
 Outcome: SR-02, SR-03, and SR-04 are fixed in this scope. No new findings. Residual limitations are tracked outside the finding register: jobs/events are in memory and lost on restart; the Windows named-pipe daemon host and service integration are pending (#68/#82); the daemon is not a privileged storage service and does not expose arrays.
 
+## SEC-REVIEW-001 addendum: macOS identity mapping (2027-01-01)
+
+**Scope:** the read-only Swift package and `openraid-identity` CLI under `macos/OpenRAIDIdentity` (added for #42): IOKit `IOMedia` and backing storage-device characteristics, Disk Arbitration descriptions, normalization, fingerprint derivation, inventory mapping, conflict handling, and tests.
+
+Reviewed:
+
+- **Read-only surface:** enumerates IORegistry and Disk Arbitration descriptions; opens no device nodes, mounts no volumes, issues no I/O, listens on no socket, and sends no data. It runs with the invoking user's privileges.
+- **Identity material:** the 32-byte fingerprint is SHA-256 over a versioned, length-prefixed encoding of durable serial/WWN identifiers, capacity, and interface protocol/interconnect/location. BSD names, bus/device/media paths, appearance time, media and volume UUIDs, model/revision, medium type, and block size are excluded; tests re-enumerate fixtures with different BSD names, bus paths, UUIDs, and appearance times and assert the fingerprint is unchanged.
+- **Fail-closed mapping:** devices without a serial or WWN-class identifier, or with zero capacity, have no fingerprint and are not import-eligible; duplicate fingerprints, serials, or WWNs mark every involved member as a conflict and are not import-eligible; synthesized whole media (such as APFS containers) map to the backing physical whole disk rather than being treated as members.
+- **Input handling:** text fields are trimmed, stripped of control characters, and bounded; WWN-class values must normalize to 8-64 hex digits; identifiers are placed in fixed-length fields in the fingerprint material.
+- **Output sensitivity:** JSON and human output include device serials by design for identity verification. The README marks the output as sensitive and the tool sends nothing over the network. It is not a logging or telemetry path.
+- **Evidence:** 21 Swift tests (18 fixture/unit tests and 3 live collector tests) pass on the current Mac and the dedicated M1; a live M1 run maps 20 BSD objects (including synthesized APFS media and volumes/snapshots) to the single physical `disk0` with a stable fingerprint across runs. The new `macOS identity mapping` CI job runs the package tests on a GitHub-hosted `macos-latest` runner.
+
+Outcome: no findings. Limitations are recorded outside the register: only the internal Apple Fabric disk has been validated live; external USB/Thunderbolt/SATA/SAS hardware and integration into the helper/daemon/DriverKit adapter remain pending (#43/#44).
+
 ## SEC-REVIEW-002: macOS DriverKit adapter design review (2027-01-01)
 
 **Scope:** design review only. The real macOS adapter does not exist yet; inputs were [ADR 0004](decisions/0004-macos-driverkit-data-plane.md) (Proposed), [`specs/macos-driverkit-adapter.md`](../specs/macos-driverkit-adapter.md), the [macOS runbook](macos-runbook.md), and the Phase 0 RAM-backed DriverKit spike under [`spikes/macos-software-scsi/`](../spikes/macos-software-scsi/README.md). This review does not replace the implementation-level review required before any macOS adapter ships.
@@ -131,7 +148,7 @@ No Critical or High findings were identified in the design. DR-01 is a distribut
 
 ## Next review gates
 
-- Entry to the platform-adapter phase: review the Windows named-pipe daemon host/service integration, the privileged storage service, audit log, and privilege separation before any write-capable platform adapter is built. The Unix control daemon is covered by the addendum above.
+- Entry to the platform-adapter phase: review the Windows named-pipe daemon host/service integration, the privileged storage service, audit log, and privilege separation before any write-capable platform adapter is built. The Unix control daemon and the read-only macOS identity-mapping package are covered by the addenda above.
 - Before public beta and 1.0: review drivers and installers, update/notification paths, signing infrastructure, lab evidence, and closure of all Critical/High findings.
 
 The triggers and cadence in [`threat-model.md`](threat-model.md) apply.

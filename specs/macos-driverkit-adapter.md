@@ -65,12 +65,13 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 - Only trusted, signed code holds the DriverKit entitlements. The app and dext are Developer ID signed and notarized for distribution; development builds use development profiles and may require developer mode (and SIP off on a dedicated test Mac) until Apple grants the distribution entitlements.
 - The user must approve the system extension. No kext, no Reduced Security, and no boot-time driver are involved.
 - SCSI inputs are untrusted: validate CDB length, opcode, LUN, LBA range, transfer length, direction, and buffer size before any member I/O. Fail closed on overflow, truncated buffers, unknown target/LUN, or helper disagreement.
-- Member-device identity and write protection checks stay in the helper and the shared plan/apply layer; the dext has no authority to write member disks directly.
+- Member-device identity and write protection checks stay in the helper and the shared plan/apply layer; the dext has no authority to write member disks directly. The read-only [`macos/OpenRAIDIdentity`](../macos/OpenRAIDIdentity/README.md) package implements stable identity mapping (IOKit/Disk Arbitration serial/WWN, capacity, interface, fingerprint, and BSD-object-to-member resolution) for the helper to consume; BSD names are session-local handles, never stored identity.
 - Diagnostics must not echo member serials, paths, or data. Logging is rate-limited and redacts sensitive values.
 
 ## Open items
 
 - Phase 0 spike result: approval, LUN discovery, format, read/write, remove.
+- Integrate `macos/OpenRAIDIdentity` (implemented) into the helper's discovery/import path and validate it against external hardware.
 - User-client transport (copy vs shared memory), queue depth, and measured throughput/latency.
 - Multi-LUN/target mapping and hot-plug/media-change behavior.
 - Sleep/wake, helper restart, dext update, and member removal under load.

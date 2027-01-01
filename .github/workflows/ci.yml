@@ -130,3 +130,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Windows named-pipe protocol tests
         run: cargo test -p openraid-control
+
+  macos-identity:
+    name: macOS identity mapping
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift identity package tests
+        run: swift test --package-path macos/OpenRAIDIdentity
