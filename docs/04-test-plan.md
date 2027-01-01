@@ -42,7 +42,7 @@ A single four-bay enclosure cannot test a four-member array plus a dedicated hot
 ## Lab lane requirements
 
 - **Linux on-demand hardware lane:** Ubuntu desktop with a PCIe SAS HBA/backplane in IT/HBA/JBOD mode and at least four expendable SAS drives. Kernel 6.0 or newer with `ublk_drv`. This lane is heat-limited and runs only for supervised sessions.
-- **macOS lane:** dedicated Apple Silicon Mac with image-backed virtual disks for early kext and crash tests. A disposable physical test volume only after the read-only and write-path gates.
+- **macOS lane:** dedicated Apple Silicon Mac with image-backed virtual disks for early storage-adapter and crash tests. The Phase 0 evaluation is assessing a DriverKit software SCSI controller under [ADR 0004](decisions/0004-macos-driverkit-data-plane.md); a disposable physical test volume is used only after the read-only and write-path gates.
 - **Linux virtual lane:** an Ubuntu Desktop ARM64 VM for fast ublk, filesystem, CLI/API, and desktop-client iteration on virtual disks. It does not test physical HBA, SMART, controller, or power-loss behavior.
 - **Windows x64 virtual lane:** a dedicated x64 Windows 11 VM on a Hyper-V host for test-signed Storport driver installation, VHDX-backed arrays, Disk Management coexistence, and Driver Verifier.
 - **Windows x64 physical lane:** a physical x64 Windows machine for real controller, driver, and power-loss validation after the VM gates. Use expendable disks only; record OS build, test-signing/Secure Boot state, controller, and disk inventory before the session.

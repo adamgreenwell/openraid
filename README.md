@@ -48,6 +48,7 @@ Linux already has mature native RAID tools. OpenRAID is not a wrapper around mda
 | [C ABI v1.0](docs/c-abi.md) | Freestanding boundary, opaque handles, ownership, error codes, and threading contract |
 | [Lab lanes](docs/lab-lanes.md) | Lane rules, disposable-device safety, snapshot/cleanup checklist, and register template |
 | [Recovery runbooks](docs/recovery-runbooks.md) | Evidence collection and safe-first steps for failed, degraded, or ambiguous member sets |
+| [macOS signing and approval runbook](docs/macos-runbook.md) | DriverKit signing, provisioning, notarization, system-extension approval, and lifecycle procedures |
 | [User manual](docs/user-manual.md) | Pre-release usage: building from source, the inspector, plan/apply, the control API, and current gaps |
 | [Known limitations](docs/known-limitations.md) | What cannot be done yet across platforms, operations, filesystems, control API, and release tooling |
 | [Compatibility](docs/compatibility.md) | Version, platform, filesystem, on-disk format, and API compatibility status and rules |

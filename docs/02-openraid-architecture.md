@@ -255,6 +255,8 @@ Linux already has mdadm, LVM, ZFS, and Btrfs. OpenRAID's reason to exist there i
 
 ### macOS
 
+> **Status note:** The Phase 0 evaluation is reassessing this section under [ADR 0004](decisions/0004-macos-driverkit-data-plane.md) (Proposed). Kext distribution requires a kext-enabled Developer ID that the current individual developer account does not have, and Apple Silicon kexts require users to reduce boot security. DriverKit 27.3 adds a software-controller mode to `SCSIControllerDriverKit`, so the proposed direction is now a DriverKit software SCSI controller on macOS 27.3 or newer. The kext description below remains the original proposal until that ADR is accepted.
+
 The proposed v1 data plane is a storage kernel extension using IOKit and the IOStorageFamily stack, exposing original virtual block media to the system. This keeps filesystems and disk arbitration working normally. The design must validate, not assume:
 
 - current Apple requirements for signing, entitlements, notarization, and user approval of a kext on the target macOS releases;
