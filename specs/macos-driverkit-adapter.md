@@ -115,8 +115,6 @@ The production array path needs asynchronous member I/O. Before implementing it,
 
 ## SCSI command set
 
-## SCSI command set
-
 The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard and the VPD pages macOS asks for), REQUEST SENSE, READ CAPACITY(10/16), REPORT LUNS, MODE SENSE(6/10), START STOP UNIT, PREVENT/ALLOW MEDIUM REMOVAL, READ(10/16), WRITE(10/16), SYNCHRONIZE CACHE(10/16), and VERIFY(10) where applicable. UNMAP and WRITE SAME are optional and must be advertised truthfully. Unsupported or malformed commands return CHECK CONDITION with an ILLEGAL REQUEST sense key and a specific additional sense code; the helper never receives a request the dext could not validate.
 
 ## Safety and security
