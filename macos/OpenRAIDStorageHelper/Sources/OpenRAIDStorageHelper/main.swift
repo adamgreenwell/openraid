@@ -91,6 +91,24 @@ func probe() -> Int32 {
                     let expected = openRAIDExpectedSectorPattern(lba: 0, blocks: 1)
                     if readResult == KERN_SUCCESS && sectorSize == expected.count && sector == expected {
                         print("  user-client read: sector 0 pattern valid (512 bytes)")
+                        var errorsRejected = true
+                        for bad in [[UInt64(131071), 2], [0, 0], [0, 9]] {
+                            var scratch = [UInt8](repeating: 0, count: 512)
+                            var scratchSize = scratch.count
+                            let badResult = bad.withUnsafeBufferPointer { buffer in
+                                IOConnectCallMethod(connection, openRAIDUserClientSelectorReadSector, buffer.baseAddress, 2, nil, 0, nil, nil, &scratch, &scratchSize)
+                            }
+                            if badResult == KERN_SUCCESS { errorsRejected = false }
+                        }
+                        var dummy = [UInt8](repeating: 0, count: 1)
+                        var dummySize = dummy.count
+                        let unknownResult = IOConnectCallMethod(connection, 2, nil, 0, nil, 0, nil, nil, &dummy, &dummySize)
+                        if unknownResult == KERN_SUCCESS { errorsRejected = false }
+                        if errorsRejected {
+                            print("  user-client errors: invalid/out-of-range reads and unknown selector rejected")
+                        } else {
+                            print("  user-client errors: unexpected acceptance")
+                        }
                     } else {
                         print("  user-client read: failed (0x\(String(readResult, radix: 16)), size=\(sectorSize))")
                     }
