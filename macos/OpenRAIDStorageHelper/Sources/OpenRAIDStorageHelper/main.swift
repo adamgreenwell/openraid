@@ -1,0 +1,104 @@
+// OpenRAID storage helper — Phase 0 read-only discovery scaffold.
+//
+// v1 targets Apple Silicon M-series Macs on macOS 27.3+. The helper bundle
+// identity is com.adamgreenwell.openraid.StorageHelper; its profile carries
+// com.apple.developer.driverkit.userclient-access naming the OpenRAID dext.
+// This scaffold currently performs read-only IOKit discovery/status probing.
+// The dext user client and storage I/O path are the next implementation step.
+
+import Foundation
+import IOKit
+import Darwin
+
+setbuf(stdout, nil)
+
+let helperVersion = "0.1.0"
+let dextClass = "IOUserSCSIParallelInterfaceController"
+let dextServiceName = "OpenRAIDVirtualDisk"
+let dextBundleIdentifier = "com.adamgreenwell.openraid.VirtualDisk"
+let statKeys = ["Tasks", "Reads", "Writes", "ReadBytes", "WriteBytes", "ZeroReads", "ZeroWrites", "LastOpcode"]
+
+func usage() {
+    print("""
+    usage: openraid-storage-helper [probe|version]
+      probe    match the OpenRAID dext in the IORegistry and print read-only status
+      version  print the helper version
+    """)
+}
+
+func printStats(_ service: io_service_t) {
+    var properties: Unmanaged<CFMutableDictionary>?
+    let kr = IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0)
+    guard kr == KERN_SUCCESS, let dict = properties?.takeRetainedValue() as? [String: Any] else {
+        print("  status: unavailable (IORegistryEntryCreateCFProperties returned 0x\(String(kr, radix: 16)))")
+        return
+    }
+    var found = false
+    for key in statKeys {
+        if let value = dict[key] as? NSNumber {
+            print("  \(key): \(value.uint64Value)")
+            found = true
+        }
+    }
+    if !found {
+        print("  status: no counter properties published yet")
+    }
+}
+
+func probe() -> Int32 {
+    print("OpenRAID storage helper \(helperVersion) (read-only Phase 0 scaffold)")
+    print("dext bundle id: \(dextBundleIdentifier)")
+
+    let matching = IOServiceNameMatching(dextServiceName)
+    guard let matching else {
+        print("FAIL: could not create IOKit matching dictionary")
+        return 1
+    }
+    var iterator: io_iterator_t = 0
+    let matchResult = IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator)
+    guard matchResult == KERN_SUCCESS else {
+        print("FAIL: IOServiceGetMatchingServices returned 0x\(String(matchResult, radix: 16))")
+        return 1
+    }
+    defer { IOObjectRelease(iterator) }
+
+    var count = 0
+    while case let service = IOIteratorNext(iterator), service != 0 {
+        count += 1
+        var nameBuffer = [CChar](repeating: 0, count: 128)
+        let nameResult = IORegistryEntryGetName(service, &nameBuffer)
+        let serviceName = nameResult == KERN_SUCCESS ? String(cString: nameBuffer) : "(unknown)"
+        print("dext service \(count): \(serviceName) [\(dextClass)]")
+        printStats(service)
+
+        var connection: io_connect_t = 0
+        let openResult = IOServiceOpen(service, mach_task_self_, 0, &connection)
+        if openResult == KERN_SUCCESS {
+            print("  user-client: opened")
+            IOServiceClose(connection)
+        } else {
+            print("  user-client: unavailable (IOServiceOpen returned 0x\(String(openResult, radix: 16)))")
+        }
+        IOObjectRelease(service)
+    }
+
+    if count == 0 {
+        print("No \(dextClass) dext service is currently loaded.")
+        return 1
+    }
+    print("PASS: read-only dext discovery succeeded (\(count) service(s))")
+    return 0
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+let command = arguments.first ?? "probe"
+switch command {
+case "probe":
+    exit(probe())
+case "version", "--version":
+    print(helperVersion)
+    exit(0)
+default:
+    usage()
+    exit(64)
+}
