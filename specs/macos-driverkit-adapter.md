@@ -107,6 +107,12 @@ This section records the design-level review for issue #40. It is a review of th
 
 Design-level outcome: no unresolved lock-order, ownership, or shutdown-shape blocker was identified in this review. The open items are implementation and stress-test evidence: DR-02 (user-client limits/authentication), DR-03 (buffer lifetime under cancellation/timeout/disconnect), DR-04 (CDB parser tests/fuzz), and the Phase 0 spike's zero-length WRITE behavior. Those remain open in [`docs/security-review.md`](../docs/security-review.md) and are tracked with the macOS adapter implementation issues.
 
+### Phase 0 user-client protocol and async plan
+
+The spike dext exposes a read-only, entitlement-gated `IOUserClient` with three synchronous selectors: 0 returns `OpenRAIDUserClientStatus` (protocol version, capacity, block size, block count, read-only flag); 1 `ReadSector` takes scalar `[lba, blocks]` (1-8 blocks) and returns the deterministic RAM-disk pattern; 2 returns `OpenRAIDUserClientTargetConfig` (target 0, LUN 0, one target and LUN, capacity, block size, read-only flag). Invalid/out-of-range reads, writes, and unknown selectors are rejected. The helper carries `com.apple.developer.driverkit.userclient-access` naming the dext; an unsigned helper is denied.
+
+The production array path needs asynchronous member I/O. Before implementing it, define: explicit selector namespace and versioning; bounded in-flight request IDs and queue depth per target/LUN; completion delivery from the dext (`IOConnectAsyncMethod`/`AsyncCompletion`) and helper-side ownership of request buffers; cancellation/timeout semantics and late-reply discard; backpressure and error mapping to SCSI sense; and attach/detach/cancellation stress tests. Those contracts remain open under #43/#48 and the request-lifecycle design in this document.
+
 ## SCSI command set
 
 ## SCSI command set
