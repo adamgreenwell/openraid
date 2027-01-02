@@ -32,6 +32,11 @@ while [ "$i" -le "$CYCLES" ]; do
         echo "$out" >&2
         exit 1
     fi
+    if ! echo "$out" | grep -q "user-client discovery: 1 target(s), 1 LUN(s)"; then
+        echo "FAIL: target/LUN discovery did not validate on cycle $i" >&2
+        echo "$out" >&2
+        exit 1
+    fi
     if ! echo "$out" | grep -q "user-client errors: invalid/out-of-range reads and unknown selector rejected"; then
         echo "FAIL: error-path checks did not pass on cycle $i" >&2
         echo "$out" >&2

@@ -113,8 +113,10 @@ documentation. Never do that on a primary machine.
   status, and read sector 0 with a matching 512-byte pattern. v0.1.10 adds
   selector 2 (`GetTargetConfig`), returning target 0 / LUN 0, one target and
   one LUN, 64 MiB capacity, 512-byte block size, and the read-only flag; the
-  helper validates that discovery result. It was built and staged as
-  `[activated enabled]`. Write selectors remain absent.
+  helper validates that discovery result. With v0.1.10 loaded, the helper
+  reported `1 target(s), 1 LUN(s); target=0 lun=0 capacityBytes=67108864
+  blockSize=512 read-only` alongside the validated status and sector reads.
+  Write selectors remain absent.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI
