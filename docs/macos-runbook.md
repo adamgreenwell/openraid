@@ -7,7 +7,7 @@
 ## 1. Requirements
 
 - macOS 27.3 or newer on Apple Silicon for the DriverKit software-controller path (DriverKit 27.3 added the `kIOPropertySoftwareIOKey` software-controller mode and `UserCopyDataBuffer`).
-- Build the DriverKit extension for `x86_64` + `arm64e` on Apple Silicon and the host app for `arm64` + `x86_64` so release archives have distribution-valid slices. Apple's own dexts are `arm64e`; an `arm64`-only build activated but did not launch. Verify the installed copy with `lipo -info`. To replace a stale installed copy without SIP off, bump the extension version and reactivate; `systemextensionsctl uninstall` requires SIP off.
+- v1 targets Apple Silicon M-series Macs only (macOS 27.3+); no x86_64 slices are needed. Build the DriverKit extension for `arm64e` and the host app for `arm64`. Apple's own dexts are `arm64e`; an `arm64`-only dext activated but did not launch. Verify the installed copy with `lipo -info`. To replace a stale installed copy without SIP off, bump the extension version and reactivate; `systemextensionsctl uninstall` requires SIP off.
 - Set `SKIP_INSTALL: YES` on an embedded dext target so the archive contains only the app; otherwise `xcodebuild -exportArchive` rejects the archive (`developer-id` method error).
 - Xcode 27.3 with the DriverKit 27.3 SDK and command-line tools selected (`xcode-select -p` must point at the Xcode app).
 - Acceptance of the Xcode license and first-launch components on the build/signing host (`sudo xcodebuild -license accept`, `sudo xcodebuild -runFirstLaunch`).
@@ -24,7 +24,7 @@ The DriverKit path needs an entitlement group granted to the team by Apple:
 | DEXT | `com.apple.developer.driverkit` | Base DriverKit entitlement |
 | DEXT | `com.apple.developer.driverkit.family.scsicontroller` | Family entitlement for the software SCSI controller |
 | APP | `com.apple.developer.system-extension.install` | Lets the host app activate the extension |
-| APP | `com.apple.developer.driverkit.userclient-access` | Array of dext bundle IDs the app may connect to; needed once the host app uses a user client |
+| HELPER | `com.apple.developer.driverkit.userclient-access` | Array of dext bundle IDs the client process may connect to; carried by `com.adamgreenwell.openraid.StorageHelper` with value `[com.adamgreenwell.openraid.VirtualDisk]` |
 
 Request all of the product's entitlements in one group at [developer.apple.com/system-extensions](https://developer.apple.com/system-extensions/); the request form is at [developer.apple.com/contact/request/system-extension](https://developer.apple.com/contact/request/system-extension/). No hardware transport entitlement is needed for a software controller (do not request USB, PCI, Networking, HID, or Block Storage Device entitlements).
 
@@ -53,8 +53,9 @@ Apple's [Requesting Entitlements for DriverKit Development](https://developer.ap
 
 Use explicit bundle identifiers:
 
-- Host app: `com.<team>.openraid`
-- DriverKit extension: `com.<team>.openraid.VirtualDisk`
+- Host app: `com.adamgreenwell.openraid` (activation/status only)
+- DriverKit extension: `com.adamgreenwell.openraid.VirtualDisk`
+- Storage helper: `com.adamgreenwell.openraid.StorageHelper` (user-client process; `com.apple.developer.driverkit.userclient-access` = `[com.adamgreenwell.openraid.VirtualDisk]`)
 
 The driver extension is embedded in the host app at `Contents/Library/SystemExtensions/<dext-bundle-id>.dext`.
 
@@ -151,5 +152,5 @@ SIP-off development testing proves the code can load; it does **not** prove the 
 - DriverKit software SCSI controller spike: builds and signs on the M1 (macOS 27.3.1, Xcode 27.3). The development provisioning profile now includes the M1's provisioning UDID (after clearing the stale Xcode profile cache and rebuilding with `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`) and the SCSI controller family entitlement. With SIP disabled and developer mode enabled on the dedicated M1, the extension activates to `[activated enabled]`, the dext spawns, and `/dev/disk4` appears as a 64 MiB fixed SCSI disk with 512-byte logical blocks.
 - LUN discovery and end-to-end filesystem I/O are validated on v0.1.7 with the dedicated M1. `diskutil eraseDisk APFS OpenRAIDTest disk4` partitions and mounts the 64 MiB RAM disk; a 16 MiB random write survives unmount and `diskutil mountDisk disk4` with a matching SHA-256; `diskutil verifyVolume` exits 0. Counters after the validation run: Tasks=823, Reads=481, Writes=254, ZeroReads=0, ZeroWrites=0, with no ZEROWRITE or MISMATCH diagnostics. The reproducible `spikes/macos-software-scsi/scripts/validate-disk.sh disk4 OpenRAIDTest` rerun also returned `RESULT: PASS` (Tasks=1571, Reads=846, Writes=555, zero zero-length transfers). The earlier v0.1.5 zero-length WRITE loop was caused by the single-segment HBA limit; v0.1.7 raises it to 256 segments / 1 MiB and releases the copied data buffer before completion. Extension removal via `OSSystemExtensionRequest.deactivationRequest` returns error 13 (authorization required) over SSH; use the host app's GUI **Remove Driver** path with interactive administrator authorization for a supervised removal.
 - Developer ID export currently fails with "Team ... does not have permission to create Developer ID provisioning profiles"; distribution profiles for both bundle IDs must be created in the developer portal after the entitlement grant.
-- Open: supervised GUI removal verification, distribution entitlement grant, notarized Developer ID packaging, Intel/older-macOS compatibility decision.
-- Apple entitlement request: submitted for `com.apple.developer.driverkit`, `com.apple.developer.driverkit.family.scsicontroller`, `com.apple.developer.system-extension.install`, and `com.apple.developer.driverkit.userclient-access` (dext `com.adamgreenwell.openraid.VirtualDisk`, app `com.adamgreenwell.openraid`).
+- Open: supervised GUI removal verification, distribution entitlement grant, notarized Developer ID packaging. v1 targets Apple Silicon M-series Macs only (decided 2027-01-02); Intel Macs and older macOS are out of scope.
+- Apple entitlement request: submitted for `com.apple.developer.driverkit` and `com.apple.developer.driverkit.family.scsicontroller` (dext `com.adamgreenwell.openraid.VirtualDisk`), `com.apple.developer.system-extension.install` (app `com.adamgreenwell.openraid`), and `com.apple.developer.driverkit.userclient-access` on the storage helper `com.adamgreenwell.openraid.StorageHelper` naming the dext. Include the helper bundle ID in the request/profile.

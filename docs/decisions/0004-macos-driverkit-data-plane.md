@@ -1,6 +1,6 @@
 # ADR 0004: macOS data plane through a DriverKit software SCSI controller
 
-**Status:** Proposed
+**Status:** Accepted (2027-01-02); Apple distribution entitlement grant remains pending
 
 **Owners:** macOS driver maintainers
 
@@ -56,26 +56,36 @@ The software SCSI controller solves that problem by giving the dext an
   adapter's responsibility is to translate SCSI requests into core reads and
   writes over member disks and to return completions; it must not duplicate
   mapping, parity, or recovery logic.
+- v1 macOS support targets **Apple Silicon M-series Macs only**, on macOS 27.3
+  or newer. Intel Macs and pre-27.3 macOS are out of scope for v1.
+- Use a separate least-privilege storage helper bundle,
+  `com.adamgreenwell.openraid.StorageHelper`, as the user-client process. It
+  owns member-disk access, the portable core, and the user-client connection;
+  the host app remains activation/status-only.
 - Request the following entitlements from Apple for distribution:
-  - dext: `com.apple.developer.driverkit` and
+  - dext (`com.adamgreenwell.openraid.VirtualDisk`):
+    `com.apple.developer.driverkit` and
     `com.apple.developer.driverkit.family.scsicontroller`;
-  - host app: `com.apple.developer.system-extension.install`, with
-    `com.apple.developer.driverkit.userclient-access` once the app communicates
-    with the dext through a user client.
+  - host app (`com.adamgreenwell.openraid`):
+    `com.apple.developer.system-extension.install` only;
+  - storage helper (`com.adamgreenwell.openraid.StorageHelper`):
+    `com.apple.developer.driverkit.userclient-access`, an array containing the
+    dext bundle ID `com.adamgreenwell.openraid.VirtualDisk`. Include the helper
+    bundle ID in the entitlement/provisioning request.
 - Use a small RAM-backed LUN first (`spikes/macos-software-scsi/`) to prove
   launch, approval, LUN discovery, and read/write I/O before building the real
   adapter.
 
-The decision is **Proposed** until the spike demonstrates working read/write
-I/O and the distribution entitlement is granted. If the spike fails, or Apple
-does not grant the SCSI controller family entitlement, this ADR will be revised
+The decision is **Accepted** as of 2027-01-02: the Phase 0 spike now passes
+APFS format and read/write verification. Apple's distribution entitlement grant
+remains a release prerequisite; if it is not granted, this ADR will be revised
 and the alternatives below reconsidered.
 
 ## Consequences
 
-- **Minimum macOS version rises to 27.3** for the DriverKit path. The Intel Mac
-  in the lab can cover whatever macOS version it supports; older macOS versions
-  would need a separate compatibility decision.
+- **Minimum macOS version rises to 27.3** for the DriverKit path. v1 targets
+  Apple Silicon M-series Macs only; Intel Macs and older macOS versions are out
+  of scope for v1.
 - **Apple must grant a DriverKit entitlement group** before distribution
   provisioning profiles can include the SCSI controller family. Development
   profiles may include the family entitlement while the request is pending.
@@ -128,9 +138,9 @@ and the alternatives below reconsidered.
   [`spikes/macos-software-scsi/`](../../spikes/macos-software-scsi/README.md) and
   commit `295b1d4`.
 - Apple entitlement grant and distribution provisioning profile.
-- Minimum supported macOS version and the Intel Mac coverage decision.
+- Minimum supported macOS version (27.3) and Apple Silicon-only v1 scope — decided 2027-01-02.
 - SCSI command coverage needed for Disk Utility, APFS, exFAT, and common tools.
 - Follow-up scope updates for the existing macOS issues that name kexts
-  (#14, #40, #47).
+  (#14 and #40 are complete under the DriverKit scope; #47 remains).
 - Security review of the macOS host app/dext boundary and IPC once the user
   client exists.

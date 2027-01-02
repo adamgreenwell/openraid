@@ -4,15 +4,15 @@
 
 ## Purpose
 
-Present OpenRAID arrays as virtual SCSI disks on macOS 27.3 or newer without a kernel extension. Users approve a DriverKit system extension in System Settings; they do not reduce boot security. The portable OpenRAID core remains the only storage engine.
+Present OpenRAID arrays as virtual SCSI disks on macOS 27.3 or newer without a kernel extension. v1 targets Apple Silicon M-series Macs only; Intel Macs are out of scope. Users approve a DriverKit system extension in System Settings; they do not reduce boot security. The portable OpenRAID core remains the only storage engine.
 
 ## Components
 
 | Component | Role | Privilege |
 | --- | --- | --- |
-| `OpenRAIDHost` app | Activates/deactivates the DriverKit extension, shows status, and launches or coordinates the storage helper | Unprivileged |
+| `OpenRAIDHost` app (`com.adamgreenwell.openraid`) | Activates/deactivates the DriverKit extension and shows status; activation/status-only, with no user-client connection | Unprivileged |
 | `OpenRAIDVirtualDisk` dext | Software SCSI controller (`IOUserSCSIParallelInterfaceController`): reports targets/LUNs, parses SCSI CDBs, owns the request lifecycle, and exchanges I/O with the storage helper through a user client | DriverKit user space, entitlement-gated |
-| Storage helper (`openraidd`) | Opens member disks or image files, runs the portable OpenRAID core, serves SCSI requests from the dext, performs background jobs, and exposes the local control API | Least privilege needed for member-device access; production helper runs as a service |
+| Storage helper (`com.adamgreenwell.openraid.StorageHelper`, running the service daemon) | Opens member disks or image files, runs the portable OpenRAID core, serves SCSI requests from the dext through the user client, performs background jobs, and exposes the local control API | Least privilege needed for member-device access; runs as a service; carries `com.apple.developer.driverkit.userclient-access` |
 | Portable core | ODF, mapping, parity, recovery, scrub, state machine | No OS access |
 
 The dext must not implement RAID mapping or open member disks. The helper must not trust SCSI CDBs or lengths supplied by the dext without validating them, and the dext must validate every CDB before forwarding.
@@ -28,10 +28,10 @@ The dext must not implement RAID mapping or open member disks. The helper must n
 
 The dext's user client is the only data path between the SCSI framework and the helper:
 
-- The helper connects with the bundle ID listed in the host/client `com.apple.developer.driverkit.userclient-access` entitlement. The current distribution request names the app bundle ID; if the storage helper is a separate bundle, its bundle ID must be added to the entitlement request before distribution, or the app must host the user-client connection and delegate I/O to the helper.
+- The helper is the user-client process. Its bundle ID is `com.adamgreenwell.openraid.StorageHelper`; its distribution profile carries `com.apple.developer.driverkit.userclient-access` with the value `[com.adamgreenwell.openraid.VirtualDisk]` (the dext bundle ID). The host app `com.adamgreenwell.openraid` is activation/status-only and has no user-client entitlement. Apple's entitlement/provisioning request must include the helper bundle ID.
 - Request metadata (target, LUN, task ID, CDB, direction, length, FUA option) and payload must cross the boundary with bounded sizes and explicit ownership. The initial implementation should prototype the user-client data path (copy-based or shared-memory) before committing to a transport shape; the Phase 0 spike has no user client.
 - Every request carries the dext's task ID and target/LUN. The helper responds exactly once with status, bytes transferred, and any data-in payload. The dext validates task IDs, lengths, and status values, and discards replies for unknown, already-completed, canceled, or timed-out tasks.
-- The helper authenticates the connecting client through its signature/entitlement; no other process may connect to the user client.
+- The dext verifies the connecting client's code signature and `userclient-access` entitlement; only the entitled helper may connect. The helper connects only to the expected dext service.
 
 ## Request ownership and lifecycle
 

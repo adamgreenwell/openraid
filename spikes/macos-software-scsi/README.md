@@ -45,11 +45,11 @@ read/write I/O.
 
 - macOS 27.3 or newer on Apple Silicon (the software-controller APIs were
   introduced in DriverKit 27.3).
-- Build the dext for `x86_64` + `arm64e` on Apple Silicon and the host app for
-  `arm64` + `x86_64`. Apple's DriverKit dexts are `arm64e`; an `arm64`-only
-  build activated but did not launch. A release archive also needs a
-  distribution-valid architecture set. The embedded dext target sets
-  `SKIP_INSTALL: YES` so the archive contains only the app.
+- v1 targets Apple Silicon M-series Macs only (macOS 27.3+). Build the dext for
+  `arm64e` and the host app for `arm64`; no x86_64 slices are produced. Apple's
+  DriverKit dexts are `arm64e`; an `arm64`-only dext activated but did not
+  launch. The embedded dext target sets `SKIP_INSTALL: YES` so the archive
+  contains only the app.
 - Xcode 27.3 with the DriverKit 27.3 SDK.
 - `xcodegen` to generate the Xcode project.
 - An Apple Developer team with these entitlements attached to its profile:
