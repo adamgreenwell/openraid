@@ -77,29 +77,27 @@ documentation. Never do that on a primary machine.
   extension activates to `[activated enabled]`, `kernelmanagerd` spawns the
   dext, and the dext creates `/dev/disk4` as a 64 MiB fixed SCSI disk with
   512-byte logical blocks (product `Virtual Disk`).
-- LUN discovery works, but filesystem formatting and read/write are not yet
-  validated. `diskutil eraseDisk APFS OpenRAIDTest disk4` writes the GPT and an
-  `Apple_APFS` partition, then does not complete; APFS marks the volume
-  `Damaged`. Diagnostics captured on v0.1.5 show normal 16 KiB WRITE(10) tasks
-  succeeding, followed by repeated zero-length WRITE(10) tasks with `req=0`,
-  `blocks=0`, `dir=1` at a small LBA (for example LBA 47, likely the APFS
-  container superblock at the partition start). The request is genuinely
-  zero-length at the framework boundary. Version 0.1.6 releases the copied data
-  buffer before invoking `ParallelTaskCompletion` (the framework's documented
-  ownership rule), logs READ/WRITE CDB-vs-requested-length mismatches, and
-  publishes `ZeroReads`/`ZeroWrites` counters.
-- Version 0.1.7 raises the reported HBA limits from one segment / 64 KiB to 256
-  segments / 1 MiB per transfer (`kIOMaximumSegmentCount*`,
-  `kIOMaximumSegmentByteCount*`, `kIOMaximumByteCount*`). The previous
-  single-segment limit rejects page-straddling origin buffers on software
-  controllers; a 256-segment / 1 MiB configuration is what lets software-
-  controller APFS formatting proceed on macOS 27.3.1. Version 0.1.7 built and is
-  installed on the M1. macOS `kernelmanagerd` stages replacements but leaves the
-  old dext process alive in `[terminating for upgrade via delegate]`, and a
-  follow-up activation/deactivation returned `OSSystemExtensionErrorDomain
-  error 4`; a reboot is required to clear the old process and load the new build.
-  Reboot and continue the APFS validation before relying on this spike for the
-  macOS data-plane decision.
+- LUN discovery works, and v0.1.7 now passes end-to-end filesystem I/O on the
+  dedicated M1: `diskutil eraseDisk APFS OpenRAIDTest disk4` partitions and
+  mounts the 64 MiB RAM disk; a 16 MiB random write survives unmount and
+  `diskutil mountDisk disk4` with a matching SHA-256, and `diskutil verifyVolume`
+  exits 0. Dext counters after the validation run: Tasks=823, Reads=481,
+  Writes=254, ZeroReads=0, ZeroWrites=0; no ZEROWRITE or MISMATCH diagnostics
+  were emitted.
+- The earlier v0.1.5 failure was traced to the reported HBA limits: normal
+  16 KiB WRITE(10) tasks succeeded, then the framework sent genuinely
+  zero-length WRITE(10) tasks (`req=0`, `blocks=0`) at a small LBA (for example
+  47, likely the APFS container superblock at the partition start). Version
+  0.1.6 released the copied data buffer before invoking `ParallelTaskCompletion`
+  (the framework's documented ownership rule), logged CDB-vs-requested-length
+  mismatches, and published `ZeroReads`/`ZeroWrites` counters. Version 0.1.7
+  raised the reported limits from one segment / 64 KiB to 256 segments / 1 MiB
+  per transfer (`kIOMaximumSegmentCount*`, `kIOMaximumSegmentByteCount*`,
+  `kIOMaximumByteCount*`), which removed the malformed zero-length writes.
+- Extension removal through `OSSystemExtensionRequest.deactivationRequest`
+  returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
+  driven over SSH without interactive administrator authorization; the GUI
+  **Remove Driver** path remains available for a supervised removal.
 - Developer ID archive export reaches provisioning and fails with "Team ...
   does not have permission to create Developer ID provisioning profiles".
   Developer ID distribution needs provisioning profiles for both bundle IDs

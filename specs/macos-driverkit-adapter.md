@@ -123,7 +123,7 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 
 ## Open items
 
-- Phase 0 spike result: approval, LUN discovery, format, read/write, remove. LUN discovery is validated on the dedicated M1; APFS format/read-write is blocked by an observed zero-length WRITE loop under investigation (v0.1.5/0.1.6 diagnostics added).
+- Phase 0 spike result: approval, LUN discovery, format, read/write, remove. LUN discovery, APFS format, and 16 MiB read/write with remount checksum and volume verification pass on the dedicated M1 with v0.1.7; extension deactivation requires interactive administrator authorization and remains a supervised GUI removal step. Developer ID distribution entitlement is pending.
 - Integrate `macos/OpenRAIDIdentity` (implemented) into the helper's discovery/import path and validate it against external hardware.
 - User-client transport (copy vs shared memory), queue depth, and measured throughput/latency.
 - Multi-LUN/target mapping and hot-plug/media-change behavior.
@@ -139,4 +139,4 @@ The adapter is expected to support at least: TEST UNIT READY, INQUIRY (standard 
 - [ ] Verify buffer ownership/release in both normal and cancellation paths under stress or a test harness where possible.
 - [ ] Test that no completion is dropped or duplicated across helper timeout, disconnect, abort, and deactivation.
 - [ ] Confirm the helper never blocks member I/O while holding array-state locks and that completion callbacks hold no locks.
-- [ ] Verify zero-length READ/WRITE completion behavior on the M1 spike and resolve the observed APFS loop.
+- [x] Verify zero-length READ/WRITE completion behavior on the M1 spike and resolve the observed APFS loop: v0.1.7 raising the HBA limit to 256 segments / 1 MiB removed the malformed zero-length writes (ZeroReads=0, ZeroWrites=0 through the validation run).
