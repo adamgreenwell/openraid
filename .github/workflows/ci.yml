@@ -138,3 +138,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Swift identity package tests
         run: swift test --package-path macos/OpenRAIDIdentity
+
+  macos-storage-helper:
+    name: macOS storage helper scaffold
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift storage helper package tests
+        run: swift test --package-path macos/OpenRAIDStorageHelper
