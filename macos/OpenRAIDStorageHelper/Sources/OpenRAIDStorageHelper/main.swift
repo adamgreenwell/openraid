@@ -10,6 +10,7 @@ import Foundation
 import IOKit
 import Darwin
 import OpenRAIDStorageHelperCore
+import COpenRAIDAsync
 
 setbuf(stdout, nil)
 
@@ -46,6 +47,60 @@ func printStats(_ service: io_service_t) {
     }
 }
 
+
+func asyncPayload(_ result: OpenRAIDAsyncResult) -> [UInt8] {
+    var copy = result
+    var bytes: [UInt8] = []
+    for index in 5..<16 {
+        var word = openraid_async_arg(&copy, UInt32(index))
+        for _ in 0..<8 {
+            bytes.append(UInt8(word & 0xff))
+            word >>= 8
+        }
+    }
+    return Array(bytes.prefix(Int(openraid_async_arg(&copy, 4))))
+}
+
+func runAsyncChecks(connection: io_connect_t) -> Bool {
+    var allPassed = true
+    func report(_ name: String, _ passed: Bool, _ detail: String) {
+        print("  async \(name): \(passed ? "PASS" : "FAIL") (\(detail))")
+        if !passed { allPassed = false }
+    }
+
+    var normal = OpenRAIDAsyncResult()
+    _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_NORMAL, 101, 1234, 1, 50, 2000, -1, &normal)
+    let expected = Array(openRAIDExpectedSectorPattern(lba: 1234, blocks: 1).prefix(96))
+    let normalOK = normal.callResult == KERN_SUCCESS && normal.completionResult == KERN_SUCCESS &&
+        normal.callbackCount == 1 && normal.argCount >= 16 && openraid_async_arg(&normal, 0) == 101 &&
+        openraid_async_arg(&normal, 2) == 1234 && openraid_async_arg(&normal, 3) == 1 && openraid_async_arg(&normal, 4) == 96 &&
+        asyncPayload(normal) == expected
+    report("normal completion", normalOK, "call=0x\(String(normal.callResult, radix: 16)) completion=0x\(String(normal.completionResult, radix: 16)) callbacks=\(normal.callbackCount) args=\(normal.argCount)")
+
+    var cancelled = OpenRAIDAsyncResult()
+    _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_CANCEL, 102, 0, 1, 5000, 2000, 50, &cancelled)
+    let cancelOK = cancelled.callResult == KERN_SUCCESS && cancelled.cancelResult == KERN_SUCCESS &&
+        cancelled.completionResult == kIOReturnAborted && cancelled.callbackCount == 1 && openraid_async_arg(&cancelled, 0) == 102
+    report("cancel", cancelOK, "cancel=0x\(String(cancelled.cancelResult, radix: 16)) completion=0x\(String(cancelled.completionResult, radix: 16)) callbacks=\(cancelled.callbackCount)")
+
+    var timedOut = OpenRAIDAsyncResult()
+    _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_TIMEOUT, 103, 0, 1, 5000, 150, 0, &timedOut)
+    let timeoutOK = timedOut.callResult == KERN_SUCCESS && timedOut.timedOut == 1 &&
+        timedOut.cancelResult == KERN_SUCCESS && timedOut.completionResult == kIOReturnAborted &&
+        timedOut.callbackCount == 1 && openraid_async_arg(&timedOut, 0) == 103
+    report("timeout then cancel", timeoutOK, "timedOut=\(timedOut.timedOut) cancel=0x\(String(timedOut.cancelResult, radix: 16)) callbacks=\(timedOut.callbackCount)")
+
+    var busy = OpenRAIDAsyncResult()
+    _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_BUSY, 104, 1234, 1, 250, 2000, 0, &busy)
+    let busyOK = busy.callResult == KERN_SUCCESS && busy.secondCallResult == kIOReturnBusy &&
+        busy.completionResult == KERN_SUCCESS && busy.callbackCount == 1 && openraid_async_arg(&busy, 0) == 104
+    report("busy rejection", busyOK, "second=0x\(String(busy.secondCallResult, radix: 16)) callbacks=\(busy.callbackCount)")
+
+    report("exactly-once delivery", normal.callbackCount == 1 && cancelled.callbackCount == 1 && timedOut.callbackCount == 1 && busy.callbackCount == 1,
+           "callbacks normal=\(normal.callbackCount) cancel=\(cancelled.callbackCount) timeout=\(timedOut.callbackCount) busy=\(busy.callbackCount)")
+    return allPassed
+}
+
 func probe() -> Int32 {
     print("OpenRAID storage helper \(helperVersion) (read-only Phase 0 scaffold)")
     print("dext bundle id: \(dextBundleIdentifier)")
@@ -64,6 +119,7 @@ func probe() -> Int32 {
     defer { IOObjectRelease(iterator) }
 
     var count = 0
+    var asyncFailed = false
     while case let service = IOIteratorNext(iterator), service != 0 {
         count += 1
         var nameBuffer = [CChar](repeating: 0, count: 128)
@@ -137,6 +193,9 @@ func probe() -> Int32 {
                         } else {
                             print("  user-client errors: unexpected acceptance")
                         }
+                        if !runAsyncChecks(connection: connection) {
+                            asyncFailed = true
+                        }
                     } else {
                         print("  user-client read: sector 0 validation failed")
                     }
@@ -155,6 +214,10 @@ func probe() -> Int32 {
 
     if count == 0 {
         print("No \(dextClass) dext service is currently loaded.")
+        return 1
+    }
+    if asyncFailed {
+        print("FAIL: async user-client checks failed")
         return 1
     }
     print("PASS: read-only dext discovery succeeded (\(count) service(s))")

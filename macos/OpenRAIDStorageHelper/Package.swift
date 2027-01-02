@@ -12,9 +12,18 @@ let package = Package(
             name: "OpenRAIDStorageHelperCore",
             path: "Sources/OpenRAIDStorageHelperCore"
         ),
+        .target(
+            name: "COpenRAIDAsync",
+            path: "Sources/COpenRAIDAsync",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation"),
+            ]
+        ),
         .executableTarget(
             name: "OpenRAIDStorageHelper",
-            dependencies: ["OpenRAIDStorageHelperCore"],
+            dependencies: ["OpenRAIDStorageHelperCore", "COpenRAIDAsync"],
             path: "Sources/OpenRAIDStorageHelper"
         ),
         .testTarget(
