@@ -20,6 +20,7 @@ struct OpenRAIDUserClient_IVars {
     uint64_t pendingRequestID;
     uint64_t pendingLBA;
     uint64_t pendingBlocks;
+    uint64_t pendingDeadline;
     bool pendingActive;
 };
 
@@ -88,6 +89,14 @@ void IMPL(OpenRAIDUserClient, ReadTimerFired)
     if (!ivars->pendingActive) {
         return;
     }
+    const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (now < ivars->pendingDeadline) {
+        // A stale wake from a cancelled request can be delivered after the
+        // next request has armed a later deadline. Keep the new request
+        // pending and re-arm instead of completing it early.
+        ivars->timer->WakeAtTime(kIOTimerClockUptimeRaw, ivars->pendingDeadline, 0);
+        return;
+    }
     OSAction * pending = ivars->pendingAction;
     const uint64_t requestID = ivars->pendingRequestID;
     const uint64_t lba = ivars->pendingLBA;
@@ -105,6 +114,9 @@ void IMPL(OpenRAIDUserClient, ReadTimerFired)
     const uint64_t total = blocks * 512ull;
     const uint64_t payload = total < kOpenRAIDUserClientAsyncMaxPayloadBytes ? total : kOpenRAIDUserClientAsyncMaxPayloadBytes;
     data[4] = payload;
+    static_assert(kOpenRAIDUserClientAsyncMaxPayloadBytes <=
+                  (16u - kOpenRAIDUserClientAsyncHeaderWords) * sizeof(uint64_t),
+                  "async payload must fit in the trailing completion words");
     uint8_t * out = reinterpret_cast<uint8_t *>(&data[5]);
     const uint64_t base = lba * 512ull;
     for (uint64_t i = 0; i < payload; i++) {
@@ -179,6 +191,7 @@ kern_return_t OpenRAIDUserClient::ExternalMethod(
         ivars->pendingActive = true;
         const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
         const uint64_t deadline = now + delayMs * 1000000ull;
+        ivars->pendingDeadline = deadline;
         const kern_return_t result = ivars->timer->WakeAtTime(kIOTimerClockUptimeRaw, deadline, 0);
         if (result != kIOReturnSuccess) {
             OSSafeReleaseNULL(ivars->pendingAction);
@@ -198,9 +211,9 @@ kern_return_t OpenRAIDUserClient::ExternalMethod(
         OSAction * action = ivars->pendingAction;
         ivars->pendingAction = nullptr;
         ivars->pendingActive = false;
-        if (ivars->timer) {
-            ivars->timer->Cancel(^{});
-        }
+        // Do not Cancel() the timer source: cancellation permanently disables
+        // it. Clearing pending state makes any still-queued wake a no-op, and
+        // the next ReadSectorsAsync replaces the scheduled deadline.
         if (!action) {
             return kIOReturnNotFound;
         }

@@ -21,6 +21,7 @@ typedef struct OpenRAIDAsyncResult {
     kern_return_t cancelResult;
     kern_return_t completionResult;
     uint32_t callbackCount;
+    uint32_t secondCallbackCount;
     uint32_t argCount;
     uint64_t args[16];
     uint32_t timedOut;

@@ -70,10 +70,11 @@ func runAsyncChecks(connection: io_connect_t) -> Bool {
 
     var normal = OpenRAIDAsyncResult()
     _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_NORMAL, 101, 1234, 1, 50, 2000, -1, &normal)
-    let expected = Array(openRAIDExpectedSectorPattern(lba: 1234, blocks: 1).prefix(96))
+    let expected = Array(openRAIDExpectedSectorPattern(lba: 1234, blocks: 1).prefix(Int(openRAIDUserClientAsyncMaxPayloadBytes)))
     let normalOK = normal.callResult == KERN_SUCCESS && normal.completionResult == KERN_SUCCESS &&
         normal.callbackCount == 1 && normal.argCount >= 16 && openraid_async_arg(&normal, 0) == 101 &&
-        openraid_async_arg(&normal, 2) == 1234 && openraid_async_arg(&normal, 3) == 1 && openraid_async_arg(&normal, 4) == 96 &&
+        openraid_async_arg(&normal, 2) == 1234 && openraid_async_arg(&normal, 3) == 1 &&
+        openraid_async_arg(&normal, 4) == openRAIDUserClientAsyncMaxPayloadBytes &&
         asyncPayload(normal) == expected
     report("normal completion", normalOK, "call=0x\(String(normal.callResult, radix: 16)) completion=0x\(String(normal.completionResult, radix: 16)) callbacks=\(normal.callbackCount) args=\(normal.argCount)")
 
@@ -93,8 +94,9 @@ func runAsyncChecks(connection: io_connect_t) -> Bool {
     var busy = OpenRAIDAsyncResult()
     _ = openraid_async_read(connection, OPENRAID_ASYNC_MODE_BUSY, 104, 1234, 1, 250, 2000, 0, &busy)
     let busyOK = busy.callResult == KERN_SUCCESS && busy.secondCallResult == kIOReturnBusy &&
-        busy.completionResult == KERN_SUCCESS && busy.callbackCount == 1 && openraid_async_arg(&busy, 0) == 104
-    report("busy rejection", busyOK, "second=0x\(String(busy.secondCallResult, radix: 16)) callbacks=\(busy.callbackCount)")
+        busy.completionResult == KERN_SUCCESS && busy.callbackCount == 1 && busy.secondCallbackCount == 0 &&
+        openraid_async_arg(&busy, 0) == 104
+    report("busy rejection", busyOK, "second=0x\(String(busy.secondCallResult, radix: 16)) callbacks=\(busy.callbackCount) secondCallbacks=\(busy.secondCallbackCount)")
 
     report("exactly-once delivery", normal.callbackCount == 1 && cancelled.callbackCount == 1 && timedOut.callbackCount == 1 && busy.callbackCount == 1,
            "callbacks normal=\(normal.callbackCount) cancel=\(cancelled.callbackCount) timeout=\(timedOut.callbackCount) busy=\(busy.callbackCount)")

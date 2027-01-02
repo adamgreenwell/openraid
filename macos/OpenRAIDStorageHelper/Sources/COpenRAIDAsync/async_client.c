@@ -37,6 +37,21 @@ static void openraid_async_callback(void *refcon, IOReturn result, void **args, 
     ctx->done = 1;
 }
 
+// One notification port for the lifetime of the process: it receives every
+// async completion, so its run-loop source must stay installed across calls.
+static IONotificationPortRef openraid_notification_port(void)
+{
+    static IONotificationPortRef port = NULL;
+    if (!port) {
+        port = IONotificationPortCreate(kIOMainPortDefault);
+        if (port) {
+            CFRunLoopSourceRef source = IONotificationPortGetRunLoopSource(port);
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+        }
+    }
+    return port;
+}
+
 static int openraid_wait_for_callback(OpenRAIDAsyncContext *ctx, uint32_t timeoutMs)
 {
     CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + ((CFAbsoluteTime)timeoutMs / 1000.0);
@@ -91,12 +106,10 @@ kern_return_t openraid_async_read(io_connect_t connection,
     memset(out, 0, sizeof(*out));
     out->cancelResult = kIOReturnSuccess;
 
-    IONotificationPortRef port = IONotificationPortCreate(kIOMainPortDefault);
+    IONotificationPortRef port = openraid_notification_port();
     if (!port) {
         return kIOReturnNoMemory;
     }
-    CFRunLoopSourceRef source = IONotificationPortGetRunLoopSource(port);
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
     mach_port_t wakePort = IONotificationPortGetMachPort(port);
 
     OpenRAIDAsyncContext ctx;
@@ -148,10 +161,9 @@ kern_return_t openraid_async_read(io_connect_t connection,
 
     out->completionResult = ctx.completionResult;
     out->callbackCount = ctx.callbackCount;
+    out->secondCallbackCount = secondCtx.callbackCount;
     out->argCount = ctx.argCount;
     memcpy(out->args, ctx.args, sizeof(out->args));
 
-    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
-    IONotificationPortDestroy(port);
     return result;
 }

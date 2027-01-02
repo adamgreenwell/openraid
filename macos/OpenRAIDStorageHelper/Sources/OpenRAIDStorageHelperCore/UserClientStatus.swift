@@ -26,7 +26,12 @@ public struct OpenRAIDUserClientStatus: Equatable {
 public let openRAIDUserClientSelectorGetStatus: UInt32 = 0
 public let openRAIDUserClientSelectorReadSector: UInt32 = 1
 public let openRAIDUserClientSelectorGetTargetConfig: UInt32 = 2
+public let openRAIDUserClientSelectorReadSectorsAsync: UInt32 = 3
+public let openRAIDUserClientSelectorCancelRequest: UInt32 = 4
 public let openRAIDUserClientMaxReadBlocks: UInt64 = 8
+public let openRAIDUserClientAsyncHeaderWords: UInt64 = 5
+public let openRAIDUserClientAsyncMaxPayloadBytes: UInt64 = 88
+public let openRAIDUserClientMaxAsyncDelayMs: UInt64 = 10000
 public let openRAIDUserClientStatusVersion: UInt64 = 1
 public let openRAIDUserClientFlagReadOnly: UInt32 = 0x1
 public let openRAIDExpectedCapacityBytes: UInt64 = 64 * 1024 * 1024
