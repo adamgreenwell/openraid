@@ -79,7 +79,18 @@ kern_return_t IMPL(OpenRAIDUserClient, Stop)
         }
     }
     if (ivars->timer) {
-        ivars->timer->Cancel(^{});
+        // Cancel() is asynchronous: its callout still dereferences the timer's
+        // ivars. Detach the timer from our ivars and hold its Create reference
+        // until the cancel handler runs; releasing it earlier crashes the dext
+        // on client close.
+        IOTimerDispatchSource * timer = ivars->timer;
+        ivars->timer = nullptr;
+        const kern_return_t cancelResult = timer->Cancel(^{
+            timer->release();
+        });
+        if (cancelResult != kIOReturnSuccess) {
+            timer->release();
+        }
     }
     return super::Stop(provider, SUPERDISPATCH);
 }
