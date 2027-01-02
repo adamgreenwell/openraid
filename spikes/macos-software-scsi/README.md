@@ -108,9 +108,10 @@ documentation. Never do that on a primary machine.
   unsigned copy of the helper was denied with IOServiceOpen error
   `0xe00002e2`, confirming the entitlement gate. v0.1.9 adds read-only selector
   1 (`ReadSector`): scalar input `[lba, blocks]` (1-8 blocks) returns the
-  deterministic RAM-disk pattern through `IOConnectCallMethod`. It was built
-  and staged as `[activated enabled]`; the helper validates sector 0 and the
-  final sector against the pattern. Write selectors remain absent.
+  deterministic RAM-disk pattern through `IOConnectCallMethod`. With v0.1.9
+  loaded, the entitlement-signed helper opened the user client, validated the
+  status, and read sector 0 with a matching 512-byte pattern. Write selectors
+  remain absent.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI
