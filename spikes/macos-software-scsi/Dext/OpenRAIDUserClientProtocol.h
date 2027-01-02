@@ -11,6 +11,10 @@
 #define kOpenRAIDUserClientSelectorGetStatus 0u
 #define kOpenRAIDUserClientSelectorReadSector 1u
 #define kOpenRAIDUserClientSelectorGetTargetConfig 2u
+#define kOpenRAIDUserClientSelectorReadSectorsAsync 3u
+#define kOpenRAIDUserClientSelectorCancelRequest 4u
+#define kOpenRAIDUserClientAsyncMaxPayloadBytes 96u
+#define kOpenRAIDUserClientMaxAsyncDelayMs 10000u
 #define kOpenRAIDUserClientMaxReadBlocks 8u
 #define kOpenRAIDUserClientStatusVersion 1u
 #define kOpenRAIDUserClientFlagReadOnly 0x1u

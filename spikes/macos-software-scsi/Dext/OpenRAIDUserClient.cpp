@@ -4,20 +4,114 @@
 // OpenRAIDUserClientProtocol.h. No member I/O or mutating selector is exposed
 // by this Phase 0 client.
 #include <DriverKit/IOLib.h>
+#include <DriverKit/IOTimerDispatchSource.h>
 #include <DriverKit/OSData.h>
 #include <string.h>
+#include <time.h>
 
 #include "OpenRAIDUserClient.h"
 #include "OpenRAIDUserClientProtocol.h"
 
+struct OpenRAIDUserClient_IVars {
+    IODispatchQueue * queue;
+    IOTimerDispatchSource * timer;
+    OSAction * timerAction;
+    OSAction * pendingAction;
+    uint64_t pendingRequestID;
+    uint64_t pendingLBA;
+    uint64_t pendingBlocks;
+    bool pendingActive;
+};
+
+bool OpenRAIDUserClient::init()
+{
+    if (!super::init()) {
+        return false;
+    }
+    ivars = IONewZero(OpenRAIDUserClient_IVars, 1);
+    return ivars != nullptr;
+}
+
+void OpenRAIDUserClient::free()
+{
+    if (ivars) {
+        OSSafeReleaseNULL(ivars->pendingAction);
+        OSSafeReleaseNULL(ivars->timerAction);
+        OSSafeReleaseNULL(ivars->timer);
+        OSSafeReleaseNULL(ivars->queue);
+        IOSafeDeleteNULL(ivars, OpenRAIDUserClient_IVars, 1);
+    }
+    super::free();
+}
+
 kern_return_t IMPL(OpenRAIDUserClient, Start)
 {
-    return super::Start(provider, SUPERDISPATCH);
+    kern_return_t result = super::Start(provider, SUPERDISPATCH);
+    if (result != kIOReturnSuccess) {
+        return result;
+    }
+    result = CopyDispatchQueue(kIOServiceDefaultQueueName, &ivars->queue);
+    if (result == kIOReturnSuccess) {
+        result = IOTimerDispatchSource::Create(ivars->queue, &ivars->timer);
+    }
+    if (result == kIOReturnSuccess) {
+        result = CreateActionReadTimerFired(0, &ivars->timerAction);
+    }
+    if (result == kIOReturnSuccess) {
+        result = ivars->timer->SetHandler(ivars->timerAction);
+    }
+    return result;
 }
 
 kern_return_t IMPL(OpenRAIDUserClient, Stop)
 {
+    if (ivars->pendingActive) {
+        OSAction * action = ivars->pendingAction;
+        ivars->pendingAction = nullptr;
+        ivars->pendingActive = false;
+        if (action) {
+            uint64_t data[16] = {};
+            data[0] = ivars->pendingRequestID;
+            data[1] = (uint64_t)kIOReturnAborted;
+            AsyncCompletion(action, kIOReturnAborted, data, 16);
+            action->release();
+        }
+    }
+    if (ivars->timer) {
+        ivars->timer->Cancel(^{});
+    }
     return super::Stop(provider, SUPERDISPATCH);
+}
+
+void IMPL(OpenRAIDUserClient, ReadTimerFired)
+{
+    if (!ivars->pendingActive) {
+        return;
+    }
+    OSAction * pending = ivars->pendingAction;
+    const uint64_t requestID = ivars->pendingRequestID;
+    const uint64_t lba = ivars->pendingLBA;
+    const uint64_t blocks = ivars->pendingBlocks;
+    ivars->pendingAction = nullptr;
+    ivars->pendingActive = false;
+    if (!pending) {
+        return;
+    }
+    uint64_t data[16] = {};
+    data[0] = requestID;
+    data[1] = (uint64_t)kIOReturnSuccess;
+    data[2] = lba;
+    data[3] = blocks;
+    const uint64_t total = blocks * 512ull;
+    const uint64_t payload = total < kOpenRAIDUserClientAsyncMaxPayloadBytes ? total : kOpenRAIDUserClientAsyncMaxPayloadBytes;
+    data[4] = payload;
+    uint8_t * out = reinterpret_cast<uint8_t *>(&data[5]);
+    const uint64_t base = lba * 512ull;
+    for (uint64_t i = 0; i < payload; i++) {
+        out[i] = (uint8_t)(((base + i) * 13ull + 7ull) & 0xFFull);
+    }
+    AsyncCompletion(pending, kIOReturnSuccess, data, 16);
+    pending->release();
 }
 
 kern_return_t OpenRAIDUserClient::ExternalMethod(
@@ -58,6 +152,63 @@ kern_return_t OpenRAIDUserClient::ExternalMethod(
         if (!arguments->structureOutput) {
             return kIOReturnNoMemory;
         }
+        return kIOReturnSuccess;
+    }
+    if (selector == kOpenRAIDUserClientSelectorReadSectorsAsync) {
+        if (!arguments->completion || !arguments->scalarInput || arguments->scalarInputCount < 4) {
+            return kIOReturnBadArgument;
+        }
+        const uint64_t requestID = arguments->scalarInput[0];
+        const uint64_t lba = arguments->scalarInput[1];
+        const uint64_t blocks = arguments->scalarInput[2];
+        const uint64_t delayMs = arguments->scalarInput[3];
+        const uint64_t totalBlocks = 64ull * 1024ull * 1024ull / 512ull;
+        if (blocks == 0 || blocks > kOpenRAIDUserClientMaxReadBlocks ||
+            lba >= totalBlocks || blocks > totalBlocks - lba ||
+            delayMs > kOpenRAIDUserClientMaxAsyncDelayMs) {
+            return kIOReturnBadArgument;
+        }
+        if (!ivars->timer || ivars->pendingActive) {
+            return kIOReturnBusy;
+        }
+        ivars->pendingRequestID = requestID;
+        ivars->pendingLBA = lba;
+        ivars->pendingBlocks = blocks;
+        arguments->completion->retain();
+        ivars->pendingAction = arguments->completion;
+        ivars->pendingActive = true;
+        const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        const uint64_t deadline = now + delayMs * 1000000ull;
+        const kern_return_t result = ivars->timer->WakeAtTime(kIOTimerClockUptimeRaw, deadline, 0);
+        if (result != kIOReturnSuccess) {
+            OSSafeReleaseNULL(ivars->pendingAction);
+            ivars->pendingActive = false;
+            return result;
+        }
+        return kIOReturnSuccess;
+    }
+    if (selector == kOpenRAIDUserClientSelectorCancelRequest) {
+        if (!arguments->scalarInput || arguments->scalarInputCount < 1) {
+            return kIOReturnBadArgument;
+        }
+        const uint64_t requestID = arguments->scalarInput[0];
+        if (!ivars->pendingActive || ivars->pendingRequestID != requestID) {
+            return kIOReturnNotFound;
+        }
+        OSAction * action = ivars->pendingAction;
+        ivars->pendingAction = nullptr;
+        ivars->pendingActive = false;
+        if (ivars->timer) {
+            ivars->timer->Cancel(^{});
+        }
+        if (!action) {
+            return kIOReturnNotFound;
+        }
+        uint64_t data[16] = {};
+        data[0] = requestID;
+        data[1] = (uint64_t)kIOReturnAborted;
+        AsyncCompletion(action, kIOReturnAborted, data, 16);
+        action->release();
         return kIOReturnSuccess;
     }
     if (selector == kOpenRAIDUserClientSelectorGetTargetConfig) {
