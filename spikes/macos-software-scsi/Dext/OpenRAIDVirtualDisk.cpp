@@ -243,6 +243,22 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserStartController)
     return kIOReturnSuccess;
 }
 
+kern_return_t IMPL(OpenRAIDVirtualDisk, NewUserClient)
+{
+    (void)type;
+    IOService * client = nullptr;
+    kern_return_t result = Create(this, "UserClientProperties", &client);
+    if (result != kIOReturnSuccess) {
+        return result;
+    }
+    *userClient = OSDynamicCast(IOUserClient, client);
+    if (*userClient) {
+        return kIOReturnSuccess;
+    }
+    client->release();
+    return kIOReturnError;
+}
+
 kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
 {
     const uint8_t * cdb = parallelRequest.fCommandDescriptorBlock;

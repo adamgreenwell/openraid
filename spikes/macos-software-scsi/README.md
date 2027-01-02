@@ -96,6 +96,14 @@ documentation. Never do that on a primary machine.
   raised the reported limits from one segment / 64 KiB to 256 segments / 1 MiB
   per transfer (`kIOMaximumSegmentCount*`, `kIOMaximumSegmentByteCount*`,
   `kIOMaximumByteCount*`), which removed the malformed zero-length writes.
+- v0.1.8 adds a read-only `OpenRAIDUserClient` (`IOUserClient`) exposed through
+  `NewUserClient` and the `UserClientProperties` personality dictionary. Selector
+  0 returns an `OpenRAIDUserClientStatus` structure (protocol version, 64 MiB
+  capacity, 512-byte block size, block count, read-only flag) through
+  `IOConnectCallStructMethod`; no mutating or member-I/O selector exists yet.
+  The build was signed and staged as `[activated enabled]` on the M1, and the
+  helper was ad-hoc signed with the `userclient-access` entitlement for the
+  post-reboot handshake test.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI

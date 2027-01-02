@@ -1,0 +1,19 @@
+// Read-only user client for the OpenRAID virtual disk spike.
+#ifndef OpenRAIDUserClient_h
+#define OpenRAIDUserClient_h
+
+#include <DriverKit/IOUserClient.iig>
+
+class OpenRAIDUserClient : public IOUserClient
+{
+public:
+    virtual kern_return_t Start(IOService * provider) override;
+    virtual kern_return_t Stop(IOService * provider) override;
+    virtual kern_return_t ExternalMethod(uint64_t selector,
+                                         IOUserClientMethodArguments * arguments,
+                                         const IOUserClientMethodDispatch * dispatch,
+                                         OSObject * target,
+                                         void * reference) override;
+};
+
+#endif /* OpenRAIDUserClient_h */
