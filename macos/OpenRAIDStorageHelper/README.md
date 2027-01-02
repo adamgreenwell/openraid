@@ -28,3 +28,11 @@ On the dedicated M1 with v0.1.7 of the dext running, `openraid-storage-helper pr
 ## Planned v0.1.8 handshake
 
 When the dext with the read-only user client is loaded, `probe` opens the user client with `IOServiceOpen` and calls selector 0 via `IOConnectCallStructMethod`. The returned status is expected to be version 1, 64 MiB capacity, 512-byte blocks, 131072 blocks, and the read-only flag. Until the user client is verified, the command remains a read-only probe.
+
+## Tests
+
+```bash
+swift test --package-path macos/OpenRAIDStorageHelper
+```
+
+Covers the status structure layout against the C protocol, valid geometry, wrong version, wrong geometry, and missing read-only flag.

@@ -1,0 +1,48 @@
+// Read-only user-client status structure shared with the DriverKit dext.
+// The field order and types must match OpenRAIDUserClientProtocol.h.
+public struct OpenRAIDUserClientStatus: Equatable {
+    public var version: UInt64
+    public var capacityBytes: UInt64
+    public var blockSize: UInt64
+    public var blockCount: UInt64
+    public var flags: UInt32
+    public var reserved: UInt32
+
+    public init(version: UInt64 = 0,
+                capacityBytes: UInt64 = 0,
+                blockSize: UInt64 = 0,
+                blockCount: UInt64 = 0,
+                flags: UInt32 = 0,
+                reserved: UInt32 = 0) {
+        self.version = version
+        self.capacityBytes = capacityBytes
+        self.blockSize = blockSize
+        self.blockCount = blockCount
+        self.flags = flags
+        self.reserved = reserved
+    }
+}
+
+public let openRAIDUserClientSelectorGetStatus: UInt32 = 0
+public let openRAIDUserClientStatusVersion: UInt64 = 1
+public let openRAIDUserClientFlagReadOnly: UInt32 = 0x1
+public let openRAIDExpectedCapacityBytes: UInt64 = 64 * 1024 * 1024
+public let openRAIDExpectedBlockSize: UInt64 = 512
+
+public enum OpenRAIDUserClientStatusProblem: Equatable {
+    case version
+    case capacity
+    case blockSize
+    case blockCount
+    case readOnlyFlag
+}
+
+public func validateOpenRAIDUserClientStatus(_ status: OpenRAIDUserClientStatus) -> [OpenRAIDUserClientStatusProblem] {
+    var problems: [OpenRAIDUserClientStatusProblem] = []
+    if status.version != openRAIDUserClientStatusVersion { problems.append(.version) }
+    if status.capacityBytes != openRAIDExpectedCapacityBytes { problems.append(.capacity) }
+    if status.blockSize != openRAIDExpectedBlockSize { problems.append(.blockSize) }
+    if status.blockCount != openRAIDExpectedCapacityBytes / openRAIDExpectedBlockSize { problems.append(.blockCount) }
+    if (status.flags & openRAIDUserClientFlagReadOnly) == 0 { problems.append(.readOnlyFlag) }
+    return problems
+}

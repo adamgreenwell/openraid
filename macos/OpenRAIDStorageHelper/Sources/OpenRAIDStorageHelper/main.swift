@@ -9,6 +9,7 @@
 import Foundation
 import IOKit
 import Darwin
+import OpenRAIDStorageHelperCore
 
 setbuf(stdout, nil)
 
@@ -17,19 +18,6 @@ let dextClass = "IOUserSCSIParallelInterfaceController"
 let dextServiceName = "OpenRAIDVirtualDisk"
 let dextBundleIdentifier = "com.adamgreenwell.openraid.VirtualDisk"
 let statKeys = ["Tasks", "Reads", "Writes", "ReadBytes", "WriteBytes", "ZeroReads", "ZeroWrites", "LastOpcode"]
-
-struct OpenRAIDUserClientStatus {
-    var version: UInt64 = 0
-    var capacityBytes: UInt64 = 0
-    var blockSize: UInt64 = 0
-    var blockCount: UInt64 = 0
-    var flags: UInt32 = 0
-    var reserved: UInt32 = 0
-}
-
-let userClientStatusVersion: UInt64 = 1
-let userClientFlagReadOnly: UInt32 = 0x1
-let userClientSelectorGetStatus: UInt32 = 0
 
 func usage() {
     print("""
@@ -90,13 +78,14 @@ func probe() -> Int32 {
             print("  user-client: opened")
             var status = OpenRAIDUserClientStatus()
             var statusSize = MemoryLayout<OpenRAIDUserClientStatus>.size
-            let callResult = IOConnectCallStructMethod(connection, userClientSelectorGetStatus, nil, 0, &status, &statusSize)
+            let callResult = IOConnectCallStructMethod(connection, openRAIDUserClientSelectorGetStatus, nil, 0, &status, &statusSize)
             if callResult == KERN_SUCCESS && statusSize >= MemoryLayout<OpenRAIDUserClientStatus>.size {
                 print("  user-client status: version=\(status.version) capacityBytes=\(status.capacityBytes) blockSize=\(status.blockSize) blockCount=\(status.blockCount) flags=0x\(String(status.flags, radix: 16))")
-                if status.version == userClientStatusVersion && status.capacityBytes == 64 * 1024 * 1024 && status.blockSize == 512 && (status.flags & userClientFlagReadOnly) != 0 {
+                let problems = validateOpenRAIDUserClientStatus(status)
+                if problems.isEmpty {
                     print("  user-client status: valid read-only 64 MiB geometry")
                 } else {
-                    print("  user-client status: unexpected values")
+                    print("  user-client status: unexpected values (\(problems))")
                 }
             } else {
                 print("  user-client status query: failed (0x\(String(callResult, radix: 16)), size=\(statusSize))")

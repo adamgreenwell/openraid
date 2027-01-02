@@ -8,9 +8,19 @@ let package = Package(
         .executable(name: "openraid-storage-helper", targets: ["OpenRAIDStorageHelper"]),
     ],
     targets: [
+        .target(
+            name: "OpenRAIDStorageHelperCore",
+            path: "Sources/OpenRAIDStorageHelperCore"
+        ),
         .executableTarget(
             name: "OpenRAIDStorageHelper",
+            dependencies: ["OpenRAIDStorageHelperCore"],
             path: "Sources/OpenRAIDStorageHelper"
+        ),
+        .testTarget(
+            name: "OpenRAIDStorageHelperTests",
+            dependencies: ["OpenRAIDStorageHelperCore"],
+            path: "Tests/OpenRAIDStorageHelperTests"
         ),
     ]
 )
