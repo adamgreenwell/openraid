@@ -16,7 +16,7 @@ Every push to `main` and every pull request runs these jobs. Names are the GitHu
 | **C ABI smoke** | FFI workspace format/clippy, `cargo test` for the boundary crate, `bash tools/ci/ffi_smoke.sh`, then the same C smoke with `OPENRAID_SANITIZE=1` (ASan/UBSan) | The allocation-free C ABI compiles, links as a freestanding static library, and passes a C consumer test with the public header under sanitizers |
 | **Windows control transport** | `cargo test -p openraid-control` on `windows-latest` | The named-pipe transport, peer-user token check, framing, typed client, and `openraidctl` named-pipe CLI work on a real Windows runner |
 | **macOS identity mapping** | `swift test --package-path macos/OpenRAIDIdentity` on `macos-latest` | The Swift identity package builds and its pure fixtures and live IOKit/Disk Arbitration collector tests pass on a hosted macOS runner |
-| **macOS storage helper scaffold** | `swift test --package-path macos/OpenRAIDStorageHelper` on `macos-latest` | The Phase 0 helper library builds and its user-client status/target-config/read-pattern validation tests pass on a hosted macOS runner |
+| **macOS storage helper scaffold** | `swift test --package-path macos/OpenRAIDStorageHelper` on `macos-latest` | The helper library builds and its user-client status/target-config/read-pattern validation, async completion layout, reconnect-policy, and bounded request-table tests pass on a hosted macOS runner |
 
 The full vector suite includes inputs that make Miri impractical (thousands of 4096-byte CRC computations, range plans, and multi-kilobyte scrub sweeps). Those tests carry explicit `cfg_attr(miri, ignore = "...")` annotations or a file-level `cfg(not(miri))`; they are not removed and still run in the normal test job.
 

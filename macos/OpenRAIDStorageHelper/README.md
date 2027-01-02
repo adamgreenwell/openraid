@@ -1,43 +1,62 @@
-# OpenRAID storage helper (Phase 0 scaffold)
+# OpenRAID storage helper
 
 `com.adamgreenwell.openraid.StorageHelper` is the v1 macOS storage-helper identity: a least-privilege client process that will own member-disk access, the portable OpenRAID core, and the DriverKit user-client connection to `com.adamgreenwell.openraid.VirtualDisk`.
 
-This scaffold currently provides read-only IOKit discovery and status probing only. It matches the loaded `OpenRAIDVirtualDisk` dext service, prints the published status counters (`Tasks`, `Reads`, `Writes`, `ReadBytes`, `WriteBytes`, `ZeroReads`, `ZeroWrites`, `LastOpcode`), and reports whether a user client can be opened. The dext v0.1.8 now implements the read-only user client; `probe` will call selector 0 and print the returned status when the new dext is loaded. An ad-hoc signed helper carrying the `userclient-access` entitlement is used for development testing.
+This package currently provides read-only discovery/status probing and a supervised user-client service loop (helper v0.2.0). Member I/O, the local control API, and service packaging are still open under #98.
+
+## What it does today
+
+- `probe`: matches the loaded `OpenRAIDVirtualDisk` dext, prints its published counters (`Tasks`, `Reads`, `Writes`, `ReadBytes`, `WriteBytes`, `ZeroReads`, `ZeroWrites`, `LastOpcode`), opens the entitlement-gated user client, validates status (`version=1`, 64 MiB, 512-byte blocks, read-only), checks target/LUN discovery, reads sectors 0, 131071, and an 8-sector block at LBA 1234 against the deterministic pattern, and rejects invalid/out-of-range/unknown selectors. It also exercises the async selector pair:
+  - `ReadSectorsAsync` (selector 3) normal completion with the 88-byte payload validated against the sector pattern;
+  - `CancelRequest` (selector 4) cancellation, helper-side timeout then cancel;
+  - busy rejection of a second in-flight request;
+  - exactly-once callback delivery for every case.
+- `serve`: discovers and opens the dext, validates the user client, keeps the connection under a one-second health poll, prints lifecycle lines, and reconnects with bounded exponential backoff (0.25s, 0.5s, 1s, 2s, 4s, 5s cap) when the dext is missing or a health check fails. SIGINT and SIGTERM trigger a clean close and exit 0. `serve --service-name <name>` overrides the dext service name for development/backoff testing.
+- `version`: prints the helper version.
 
 ## Scope decisions
 
 - v1 targets Apple Silicon M-series Macs only, macOS 27.3+.
 - The helper is the user-client process; the host app `com.adamgreenwell.openraid` remains activation/status-only.
 - [Bundle/OpenRAIDStorageHelper.entitlements](Bundle/OpenRAIDStorageHelper.entitlements) carries `com.apple.developer.driverkit.userclient-access` with the dext bundle ID as required; the helper bundle ID must be included in Apple's distribution entitlement/provisioning request.
-- `Bundle/Info.plist` records the helper bundle identity and minimum macOS version; packaging as a signed helper/service bundle happens once the user client and distribution grant exist.
+- `Bundle/Info.plist` records the helper bundle identity and minimum macOS version; packaging as a signed helper/service bundle (launchd plist, install/remove flow) is still open under #98.
 
 ## Build and run
 
 ```bash
 cd macos/OpenRAIDStorageHelper
 swift build
+codesign --force --sign - --entitlements Bundle/OpenRAIDStorageHelper.entitlements .build/debug/openraid-storage-helper
 .build/debug/openraid-storage-helper probe
+.build/debug/openraid-storage-helper serve
 ```
 
-The probe is read-only and does not mount volumes, write to devices, or require the user-client entitlement.
+The probe is read-only and does not mount volumes, write to devices, or require the user-client entitlement to build. On a development machine the ad-hoc entitlement signature is required to open the user client.
+
+## Service foundation
+
+`Sources/OpenRAIDStorageHelperCore/ServiceSupport.swift` holds testable service bookkeeping:
+
+- `ReconnectPolicy` — bounded exponential backoff (initial 0.25s, factor 2, 5s cap).
+- `AsyncRequestTable` — bounded in-flight read table (default 32 outstanding) with monotonic request IDs, LBA/block validation, and the completion-once rule: the first completion, cancellation, or timeout removes the record and later replies for that ID are discarded. It is the helper-side bookkeeping for the production request flow; the dext request path is not wired to it yet.
 
 ## Validated on the M1
 
-On the dedicated M1 with v0.1.7 of the dext running, `openraid-storage-helper probe` found the `OpenRAIDVirtualDisk` service and printed its live counters. With v0.1.8 loaded, the ad-hoc entitlement-signed helper opened the user client and queried selector 0 successfully: `version=1 capacityBytes=67108864 blockSize=512 blockCount=131072 flags=0x1`, which validated as the read-only 64 MiB geometry. An unsigned copy of the same helper was denied (`IOServiceOpen` returned `0xe00002e2`), confirming the `userclient-access` entitlement is enforced. With v0.1.9 loaded on the M1, selector 1 reads 1-8 sectors by LBA and returns the deterministic RAM-disk pattern; `probe` opened the user client, validated the status, verified sector 0 against the expected bytes (`user-client read: sector 0 pattern valid (512 bytes)`), and confirmed that out-of-range/zero/oversized reads and an unknown selector are rejected; with v0.1.10 loaded it also validated the selector-2 target/LUN discovery result (`1 target(s), 1 LUN(s); target=0 lun=0 capacityBytes=67108864 blockSize=512 read-only`) (`user-client errors: invalid/out-of-range reads and unknown selector rejected`). This remains read-only status/discovery plus sector reads; array I/O, attach/detach/cancellation tests, and the production helper service are next.
+With dext v0.1.13 and helper v0.2.0:
 
-## Planned v0.1.8 handshake
+- `probe` passed all synchronous checks (status, target/LUN discovery, sector reads, error rejections) and all five async checks across 3 consecutive runs; the dext PID stayed stable and no new crash reports were produced. An unsigned copy of the helper is denied (`IOServiceOpen` returned `0xe00002e2`), confirming the `userclient-access` entitlement is enforced.
+- `serve` connected, validated `version=1 capacityBytes=67108864 blockSize=512`, polled health, and exited 0 cleanly on SIGTERM (`checks=3`) and SIGINT (`checks=2`). A missing-service run logged retries at 0.25s, 0.50s, and 1.00s and exited 0 on SIGTERM.
+- `sh scripts/attach-detach-smoke.sh .build/debug/openraid-storage-helper 5` passed 5/5 open/validate/close cycles with the dext PID stable.
 
-When the dext with the read-only user client is loaded, `probe` opens the user client with `IOServiceOpen` and calls selector 0 via `IOConnectCallStructMethod`. The returned status is expected to be version 1, 64 MiB capacity, 512-byte blocks, 131072 blocks, and the read-only flag. Until the user client is verified, the command remains a read-only probe.
+Earlier dext revisions validated the same synchronous probe path from v0.1.8 through v0.1.10 and the async selector pair at v0.1.12; see the main [macOS runbook](../../docs/macos-runbook.md) for the full history.
 
 ## Attach/detach smoke test
 
-With the helper built and ad-hoc entitlement-signed (see above), repeated open/status/read/close cycles can be exercised with:
+With the helper built and ad-hoc entitlement-signed (see above):
 
 ```bash
 sh scripts/attach-detach-smoke.sh .build/debug/openraid-storage-helper 5
 ```
-
-On the M1 with v0.1.9 this passed 5/5 cycles: each cycle opened the user client, validated the status and sector-0 pattern, and closed the connection.
 
 ## Tests
 
@@ -45,8 +64,8 @@ On the M1 with v0.1.9 this passed 5/5 cycles: each cycle opened the user client,
 swift test --package-path macos/OpenRAIDStorageHelper
 ```
 
-Covers the status structure layout against the C protocol, valid geometry, wrong version, wrong geometry, and missing read-only flag.
+Covers the status and target/LUN structure layouts against the C protocol, geometry validation, sector pattern, read bounds, async completion word layout (5 header words + 11 payload words = 16 words / 88 bytes), reconnect backoff, and the bounded request table (admission, capacity, monotonic IDs, completion-once, cancellation/timeout, late-reply discard).
 
-## Cancellation scope
+## Open work
 
-The current v0.1.10 user-client selectors are synchronous: status, target/LUN discovery, and sector read complete before `IOConnectCallMethod` returns, so there is no in-flight request to abort. Attach/detach and error-path behavior is covered by `probe` and `scripts/attach-detach-smoke.sh`. Cancellation and timeout tests will be added when asynchronous member/array I/O is introduced in the production helper.
+Tracked in #98: dext request path and member I/O in the helper service, local control API, launchd/helper bundle packaging and install/remove documentation, and stress tests for disconnect/deactivation with outstanding requests.

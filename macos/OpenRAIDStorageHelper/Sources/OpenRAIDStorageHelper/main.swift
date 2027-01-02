@@ -9,12 +9,13 @@
 import Foundation
 import IOKit
 import Darwin
+import Dispatch
 import OpenRAIDStorageHelperCore
 import COpenRAIDAsync
 
 setbuf(stdout, nil)
 
-let helperVersion = "0.1.0"
+let helperVersion = "0.2.0"
 let dextClass = "IOUserSCSIParallelInterfaceController"
 let dextServiceName = "OpenRAIDVirtualDisk"
 let dextBundleIdentifier = "com.adamgreenwell.openraid.VirtualDisk"
@@ -22,8 +23,9 @@ let statKeys = ["Tasks", "Reads", "Writes", "ReadBytes", "WriteBytes", "ZeroRead
 
 func usage() {
     print("""
-    usage: openraid-storage-helper [probe|version]
+    usage: openraid-storage-helper [probe|serve [--service-name <name>]|version]
       probe    match the OpenRAID dext in the IORegistry and print read-only status
+      serve    run the supervised user-client service loop (optional service-name override for development)
       version  print the helper version
     """)
 }
@@ -226,11 +228,198 @@ func probe() -> Int32 {
     return 0
 }
 
+final class StopFlag {
+    private let lock = NSLock()
+    private var requested = false
+
+    func request() {
+        lock.lock()
+        requested = true
+        lock.unlock()
+    }
+
+    var isSet: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return requested
+    }
+}
+
+final class HelperServiceRunner {
+    private let serviceName: String
+    private let pollInterval: TimeInterval
+    private let reconnectPolicy: ReconnectPolicy
+    private let stop: StopFlag
+
+    private var connection: io_connect_t = 0
+    private var connected = false
+    private var reconnectAttempt = 0
+    private var timer: Timer?
+    private var connections = 0
+    private var checks = 0
+    private var failures = 0
+
+    init(serviceName: String,
+         pollInterval: TimeInterval = 1.0,
+         reconnectPolicy: ReconnectPolicy = ReconnectPolicy(),
+         stop: StopFlag) {
+        self.serviceName = serviceName
+        self.pollInterval = pollInterval
+        self.reconnectPolicy = reconnectPolicy
+        self.stop = stop
+    }
+
+    func run() -> Int32 {
+        log("starting (poll=\(String(format: "%.2f", pollInterval))s)")
+        schedule(after: 0)
+        CFRunLoopRun()
+        timer?.invalidate()
+        timer = nil
+        closeConnection()
+        log("stopped (connections=\(connections), checks=\(checks), failures=\(failures))")
+        return 0
+    }
+
+    private func log(_ message: String) {
+        print("serve: \(message)")
+    }
+
+    private func schedule(after delay: TimeInterval) {
+        timer?.invalidate()
+        let next = Timer(timeInterval: max(delay, 0.001), repeats: false) { [weak self] _ in
+            self?.tick()
+        }
+        timer = next
+        RunLoop.main.add(next, forMode: .default)
+    }
+
+    private func scheduleReconnect() {
+        let delay = reconnectPolicy.delay(forAttempt: reconnectAttempt)
+        reconnectAttempt += 1
+        log("dext unavailable; retry in \(String(format: "%.2f", delay))s")
+        schedule(after: delay)
+    }
+
+    private func tick() {
+        if stop.isSet {
+            CFRunLoopStop(CFRunLoopGetMain())
+            return
+        }
+        if connected {
+            if checkHealth() {
+                checks += 1
+                schedule(after: pollInterval)
+            } else {
+                failures += 1
+                log("dext connection lost; reconnecting")
+                closeConnection()
+                scheduleReconnect()
+            }
+        } else if tryConnect() {
+            schedule(after: pollInterval)
+        } else {
+            scheduleReconnect()
+        }
+    }
+
+    private func findService() -> io_service_t? {
+        guard let matching = IOServiceNameMatching(serviceName) else { return nil }
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(iterator) }
+        let service = IOIteratorNext(iterator)
+        return service != 0 ? service : nil
+    }
+
+    private func tryConnect() -> Bool {
+        guard let service = findService() else { return false }
+        defer { IOObjectRelease(service) }
+
+        var candidate: io_connect_t = 0
+        let openResult = IOServiceOpen(service, mach_task_self_, 0, &candidate)
+        guard openResult == KERN_SUCCESS else {
+            log("user-client open failed (0x\(String(openResult, radix: 16)))")
+            return false
+        }
+
+        var status = OpenRAIDUserClientStatus()
+        var statusSize = MemoryLayout<OpenRAIDUserClientStatus>.size
+        let statusResult = IOConnectCallStructMethod(candidate, openRAIDUserClientSelectorGetStatus,
+                                                     nil, 0, &status, &statusSize)
+        let problems = validateOpenRAIDUserClientStatus(status)
+        guard statusResult == KERN_SUCCESS,
+              statusSize >= MemoryLayout<OpenRAIDUserClientStatus>.size,
+              problems.isEmpty else {
+            log("user-client status check failed (0x\(String(statusResult, radix: 16)), size=\(statusSize))")
+            IOServiceClose(candidate)
+            return false
+        }
+
+        connection = candidate
+        connected = true
+        reconnectAttempt = 0
+        connections += 1
+        log("connected: version=\(status.version) capacityBytes=\(status.capacityBytes) blockSize=\(status.blockSize) readOnly=\((status.flags & openRAIDUserClientFlagReadOnly) != 0)")
+        return true
+    }
+
+    private func checkHealth() -> Bool {
+        guard connection != 0 else { return false }
+        var status = OpenRAIDUserClientStatus()
+        var statusSize = MemoryLayout<OpenRAIDUserClientStatus>.size
+        let result = IOConnectCallStructMethod(connection, openRAIDUserClientSelectorGetStatus,
+                                               nil, 0, &status, &statusSize)
+        return result == KERN_SUCCESS
+            && statusSize >= MemoryLayout<OpenRAIDUserClientStatus>.size
+            && validateOpenRAIDUserClientStatus(status).isEmpty
+    }
+
+    private func closeConnection() {
+        if connection != 0 {
+            IOServiceClose(connection)
+            connection = 0
+        }
+        connected = false
+    }
+}
+
+func serve(serviceName: String = dextServiceName) -> Int32 {
+    let stop = StopFlag()
+    _ = signal(SIGINT, SIG_IGN)
+    _ = signal(SIGTERM, SIG_IGN)
+    let signalQueue = DispatchQueue(label: "com.adamgreenwell.openraid.storage-helper.signals")
+    var signalSources: [DispatchSourceSignal] = []
+    for sig in [SIGINT, SIGTERM] {
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
+        source.setEventHandler {
+            stop.request()
+            CFRunLoopStop(CFRunLoopGetMain())
+        }
+        source.resume()
+        signalSources.append(source)
+    }
+
+    let runner = HelperServiceRunner(serviceName: serviceName, stop: stop)
+    let result = runner.run()
+    for source in signalSources {
+        source.cancel()
+    }
+    return result
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 let command = arguments.first ?? "probe"
 switch command {
 case "probe":
     exit(probe())
+case "serve":
+    var serviceName = dextServiceName
+    if let flag = arguments.firstIndex(of: "--service-name"), flag + 1 < arguments.count {
+        serviceName = arguments[flag + 1]
+    }
+    exit(serve(serviceName: serviceName))
 case "version", "--version":
     print(helperVersion)
     exit(0)
