@@ -60,6 +60,24 @@ kern_return_t OpenRAIDUserClient::ExternalMethod(
         }
         return kIOReturnSuccess;
     }
+    if (selector == kOpenRAIDUserClientSelectorGetTargetConfig) {
+        if (arguments->structureOutputMaximumSize < sizeof(OpenRAIDUserClientTargetConfig)) {
+            return kIOReturnBadArgument;
+        }
+        OpenRAIDUserClientTargetConfig config = {};
+        config.targetID = 0;
+        config.lun = 0;
+        config.targetCount = 1;
+        config.lunCount = 1;
+        config.capacityBytes = 64ull * 1024ull * 1024ull;
+        config.blockSize = 512;
+        config.flags = kOpenRAIDUserClientFlagReadOnly;
+        arguments->structureOutput = OSData::withBytes(&config, sizeof(config));
+        if (!arguments->structureOutput) {
+            return kIOReturnNoMemory;
+        }
+        return kIOReturnSuccess;
+    }
     if (selector != kOpenRAIDUserClientSelectorGetStatus) {
         return kIOReturnUnsupported;
     }

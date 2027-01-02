@@ -49,6 +49,18 @@ final class UserClientStatusTests: XCTestCase {
         XCTAssertEqual(last.last, 0xFA)
     }
 
+    func testTargetConfigLayoutAndValidation() {
+        XCTAssertEqual(MemoryLayout<OpenRAIDUserClientTargetConfig>.size, 56)
+        let config = OpenRAIDUserClientTargetConfig(targetID: 0, lun: 0, targetCount: 1, lunCount: 1,
+                                                    capacityBytes: 64 * 1024 * 1024, blockSize: 512,
+                                                    flags: 0x1, reserved: 0)
+        XCTAssertTrue(validateOpenRAIDTargetConfig(config))
+        var missingLun = config; missingLun.lunCount = 0
+        XCTAssertFalse(validateOpenRAIDTargetConfig(missingLun))
+        var writable = config; writable.flags = 0
+        XCTAssertFalse(validateOpenRAIDTargetConfig(writable))
+    }
+
     func testReadBounds() {
         XCTAssertTrue(openRAIDReadBoundsValid(lba: 0, blocks: 1))
         XCTAssertTrue(openRAIDReadBoundsValid(lba: 131071, blocks: 1))

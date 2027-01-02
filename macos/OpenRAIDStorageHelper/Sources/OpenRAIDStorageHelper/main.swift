@@ -120,9 +120,17 @@ func probe() -> Int32 {
                             }
                             if badResult == KERN_SUCCESS { errorsRejected = false }
                         }
+                        var targets = OpenRAIDUserClientTargetConfig()
+                        var targetsSize = MemoryLayout<OpenRAIDUserClientTargetConfig>.size
+                        let targetResult = IOConnectCallStructMethod(connection, openRAIDUserClientSelectorGetTargetConfig, nil, 0, &targets, &targetsSize)
+                        if targetResult == KERN_SUCCESS && targetsSize >= MemoryLayout<OpenRAIDUserClientTargetConfig>.size && validateOpenRAIDTargetConfig(targets) {
+                            print("  user-client discovery: \(targets.targetCount) target(s), \(targets.lunCount) LUN(s); target=\(targets.targetID) lun=\(targets.lun) capacityBytes=\(targets.capacityBytes) blockSize=\(targets.blockSize) read-only")
+                        } else {
+                            print("  user-client discovery: failed (0x\(String(targetResult, radix: 16)), size=\(targetsSize))")
+                        }
                         var dummy = [UInt8](repeating: 0, count: 1)
                         var dummySize = dummy.count
-                        let unknownResult = IOConnectCallMethod(connection, 2, nil, 0, nil, 0, nil, nil, &dummy, &dummySize)
+                        let unknownResult = IOConnectCallMethod(connection, 99, nil, 0, nil, 0, nil, nil, &dummy, &dummySize)
                         if unknownResult == KERN_SUCCESS { errorsRejected = false }
                         if errorsRejected {
                             print("  user-client errors: invalid/out-of-range reads and unknown selector rejected")

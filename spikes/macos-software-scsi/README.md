@@ -110,8 +110,11 @@ documentation. Never do that on a primary machine.
   1 (`ReadSector`): scalar input `[lba, blocks]` (1-8 blocks) returns the
   deterministic RAM-disk pattern through `IOConnectCallMethod`. With v0.1.9
   loaded, the entitlement-signed helper opened the user client, validated the
-  status, and read sector 0 with a matching 512-byte pattern. Write selectors
-  remain absent.
+  status, and read sector 0 with a matching 512-byte pattern. v0.1.10 adds
+  selector 2 (`GetTargetConfig`), returning target 0 / LUN 0, one target and
+  one LUN, 64 MiB capacity, 512-byte block size, and the read-only flag; the
+  helper validates that discovery result. It was built and staged as
+  `[activated enabled]`. Write selectors remain absent.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI
