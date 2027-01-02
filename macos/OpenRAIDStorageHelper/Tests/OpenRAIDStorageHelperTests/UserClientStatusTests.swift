@@ -68,4 +68,16 @@ final class UserClientStatusTests: XCTestCase {
         XCTAssertFalse(openRAIDReadBoundsValid(lba: 0, blocks: 0))
         XCTAssertFalse(openRAIDReadBoundsValid(lba: 0, blocks: 9))
     }
+
+    func testAsyncCompletionLayout() {
+        XCTAssertEqual(openRAIDUserClientSelectorReadSectorsAsync, 3)
+        XCTAssertEqual(openRAIDUserClientSelectorCancelRequest, 4)
+        XCTAssertEqual(openRAIDUserClientAsyncCompletionWords, 16)
+        XCTAssertEqual(openRAIDUserClientAsyncHeaderWords, 5)
+        XCTAssertEqual(openRAIDUserClientAsyncMaxPayloadBytes, 88)
+        XCTAssertEqual(openRAIDUserClientMaxAsyncDelayMs, 10000)
+        // 5 header words + 11 payload words = the 16-word async completion array.
+        XCTAssertEqual(openRAIDUserClientAsyncHeaderWords + openRAIDUserClientAsyncMaxPayloadBytes / 8,
+                       openRAIDUserClientAsyncCompletionWords)
+    }
 }

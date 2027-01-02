@@ -29,6 +29,7 @@ public let openRAIDUserClientSelectorGetTargetConfig: UInt32 = 2
 public let openRAIDUserClientSelectorReadSectorsAsync: UInt32 = 3
 public let openRAIDUserClientSelectorCancelRequest: UInt32 = 4
 public let openRAIDUserClientMaxReadBlocks: UInt64 = 8
+public let openRAIDUserClientAsyncCompletionWords: UInt64 = 16
 public let openRAIDUserClientAsyncHeaderWords: UInt64 = 5
 public let openRAIDUserClientAsyncMaxPayloadBytes: UInt64 = 88
 public let openRAIDUserClientMaxAsyncDelayMs: UInt64 = 10000
