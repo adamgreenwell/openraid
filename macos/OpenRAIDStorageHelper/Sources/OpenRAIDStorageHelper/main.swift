@@ -145,7 +145,7 @@ func probe() -> Int32 {
                 if problems.isEmpty {
                     print("  user-client status: valid read-only 64 MiB geometry")
                     func readSectors(lba: UInt64, blocks: UInt64) -> [UInt8]? {
-                        var readInput: [UInt64] = [lba, blocks]
+                        let readInput: [UInt64] = [lba, blocks]
                         var data = [UInt8](repeating: 0, count: Int(blocks * 512))
                         var dataSize = data.count
                         let readResult = readInput.withUnsafeBufferPointer { buffer in

@@ -140,9 +140,11 @@ jobs:
         run: swift test --package-path macos/OpenRAIDIdentity
 
   macos-storage-helper:
-    name: macOS storage helper scaffold
+    name: macOS storage helper
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Swift storage helper package tests
         run: swift test --package-path macos/OpenRAIDStorageHelper
+      - name: Package and verify helper bundle (ad-hoc development signing)
+        run: sh macos/OpenRAIDStorageHelper/scripts/package-helper.sh build/helper-package
