@@ -80,7 +80,7 @@ With dext v0.1.13 and helper v0.2.0:
 - `serve` connected, validated `version=1 capacityBytes=67108864 blockSize=512`, polled health, and exited 0 cleanly on SIGTERM (`checks=3`) and SIGINT (`checks=2`). A missing-service run logged retries at 0.25s, 0.50s, and 1.00s and exited 0 on SIGTERM.
 - `sh scripts/attach-detach-smoke.sh .build/debug/openraid-storage-helper 5` passed 5/5 open/validate/close cycles with the dext PID stable.
 - Packaging: `sh scripts/package-helper.sh build/package` passed on the M1 (ad-hoc signed `OpenRAIDStorageHelper.app`, identifier `com.adamgreenwell.openraid.StorageHelper`, version 0.2.0, LaunchDaemon plist linted); the packaged binary ran `version` (0.2.0) and the full `probe` (all synchronous and async checks) with the dext PID stable.
-- Not yet exercised: the interactive `sudo` LaunchDaemon install/uninstall on the M1. The install/uninstall scripts pass non-root guard checks and shell syntax checks in CI; package assembly, signing, and plist/entitlement verification run in CI.
+- LaunchDaemon install/uninstall (administrator): `sudo sh scripts/install-helper-service.sh build/package` passed (`install_rc=0`); `launchctl print system/com.adamgreenwell.openraid.StorageHelper` showed `state = running` with the expected program and `serve` argument; the stdout log showed `serve: connected: version=1 capacityBytes=67108864 blockSize=512 readOnly=true`; stderr was empty; the process ran from `/Library/Application Support/OpenRAID/OpenRAIDStorageHelper.app/Contents/MacOS/openraid-storage-helper serve`. `sudo sh scripts/uninstall-helper-service.sh` passed (`uninstall_rc=0`); afterwards `launchctl print` could not find the service, the bundle directory was gone, and no helper process remained. The logs stayed under `/Library/Logs/OpenRAID`, and the dext PID stayed stable.
 
 Earlier dext revisions validated the same synchronous probe path from v0.1.8 through v0.1.10 and the async selector pair at v0.1.12; see the main [macOS runbook](../../docs/macos-runbook.md) for the full history.
 
@@ -102,4 +102,4 @@ Covers the status and target/LUN structure layouts against the C protocol, geome
 
 ## Open work
 
-Tracked in #98: dext request path and member/array read I/O in the helper service, local status/control API, live LaunchDaemon install/uninstall verification on the M1, and stress tests for disconnect/deactivation with outstanding requests. Distribution signing and notarization are tracked under #81/#87.
+Tracked in #98: dext request path and member/array read I/O in the helper service, local status/control API, and stress tests for disconnect/deactivation with outstanding requests. Distribution signing and notarization are tracked under #81/#87.
