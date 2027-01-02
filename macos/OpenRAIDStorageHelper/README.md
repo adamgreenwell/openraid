@@ -29,6 +29,16 @@ On the dedicated M1 with v0.1.7 of the dext running, `openraid-storage-helper pr
 
 When the dext with the read-only user client is loaded, `probe` opens the user client with `IOServiceOpen` and calls selector 0 via `IOConnectCallStructMethod`. The returned status is expected to be version 1, 64 MiB capacity, 512-byte blocks, 131072 blocks, and the read-only flag. Until the user client is verified, the command remains a read-only probe.
 
+## Attach/detach smoke test
+
+With the helper built and ad-hoc entitlement-signed (see above), repeated open/status/read/close cycles can be exercised with:
+
+```bash
+sh scripts/attach-detach-smoke.sh .build/debug/openraid-storage-helper 5
+```
+
+On the M1 with v0.1.9 this passed 5/5 cycles: each cycle opened the user client, validated the status and sector-0 pattern, and closed the connection.
+
 ## Tests
 
 ```bash
