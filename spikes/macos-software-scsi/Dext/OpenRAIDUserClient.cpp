@@ -5,6 +5,7 @@
 // by this Phase 0 client.
 #include <DriverKit/IOLib.h>
 #include <DriverKit/OSData.h>
+#include <string.h>
 
 #include "OpenRAIDUserClient.h"
 #include "OpenRAIDUserClientProtocol.h"
@@ -32,6 +33,32 @@ kern_return_t OpenRAIDUserClient::ExternalMethod(
 
     if (!arguments) {
         return kIOReturnBadArgument;
+    }
+    if (selector == kOpenRAIDUserClientSelectorReadSector) {
+        if (!arguments->scalarInput || arguments->scalarInputCount < 2) {
+            return kIOReturnBadArgument;
+        }
+        const uint64_t lba = arguments->scalarInput[0];
+        const uint64_t blocks = arguments->scalarInput[1];
+        const uint64_t totalBlocks = 64ull * 1024ull * 1024ull / 512ull;
+        if (blocks == 0 || blocks > kOpenRAIDUserClientMaxReadBlocks ||
+            lba >= totalBlocks || blocks > totalBlocks - lba) {
+            return kIOReturnBadArgument;
+        }
+        const uint64_t byteCount = blocks * 512ull;
+        if (arguments->structureOutputMaximumSize < byteCount) {
+            return kIOReturnBadArgument;
+        }
+        uint8_t out[kOpenRAIDUserClientMaxReadBlocks * 512u];
+        const uint64_t base = lba * 512ull;
+        for (uint64_t i = 0; i < byteCount; i++) {
+            out[i] = (uint8_t)(((base + i) * 13ull + 7ull) & 0xFFull);
+        }
+        arguments->structureOutput = OSData::withBytes(out, (size_t)byteCount);
+        if (!arguments->structureOutput) {
+            return kIOReturnNoMemory;
+        }
+        return kIOReturnSuccess;
     }
     if (selector != kOpenRAIDUserClientSelectorGetStatus) {
         return kIOReturnUnsupported;

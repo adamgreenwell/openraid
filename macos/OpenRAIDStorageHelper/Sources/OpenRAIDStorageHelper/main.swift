@@ -84,6 +84,16 @@ func probe() -> Int32 {
                 let problems = validateOpenRAIDUserClientStatus(status)
                 if problems.isEmpty {
                     print("  user-client status: valid read-only 64 MiB geometry")
+                    var readInput: [UInt64] = [0, 1]
+                    var sector = [UInt8](repeating: 0, count: 512)
+                    var sectorSize = sector.count
+                    let readResult = IOConnectCallMethod(connection, openRAIDUserClientSelectorReadSector, &readInput, 2, nil, 0, nil, nil, &sector, &sectorSize)
+                    let expected = openRAIDExpectedSectorPattern(lba: 0, blocks: 1)
+                    if readResult == KERN_SUCCESS && sectorSize == expected.count && sector == expected {
+                        print("  user-client read: sector 0 pattern valid (512 bytes)")
+                    } else {
+                        print("  user-client read: failed (0x\(String(readResult, radix: 16)), size=\(sectorSize))")
+                    }
                 } else {
                     print("  user-client status: unexpected values (\(problems))")
                 }

@@ -106,8 +106,11 @@ documentation. Never do that on a primary machine.
   the user client and received `version=1 capacityBytes=67108864 blockSize=512
   blockCount=131072 flags=0x1`, matching the read-only 64 MiB geometry. An
   unsigned copy of the helper was denied with IOServiceOpen error
-  `0xe00002e2`, confirming the entitlement gate. No read/write or other
-  mutating selector is exposed yet.
+  `0xe00002e2`, confirming the entitlement gate. v0.1.9 adds read-only selector
+  1 (`ReadSector`): scalar input `[lba, blocks]` (1-8 blocks) returns the
+  deterministic RAM-disk pattern through `IOConnectCallMethod`. It was built
+  and staged as `[activated enabled]`; the helper validates sector 0 and the
+  final sector against the pattern. Write selectors remain absent.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI

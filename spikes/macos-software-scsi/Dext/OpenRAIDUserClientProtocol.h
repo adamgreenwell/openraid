@@ -9,6 +9,8 @@
 #include <stdint.h>
 
 #define kOpenRAIDUserClientSelectorGetStatus 0u
+#define kOpenRAIDUserClientSelectorReadSector 1u
+#define kOpenRAIDUserClientMaxReadBlocks 8u
 #define kOpenRAIDUserClientStatusVersion 1u
 #define kOpenRAIDUserClientFlagReadOnly 0x1u
 

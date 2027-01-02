@@ -40,4 +40,20 @@ final class UserClientStatusTests: XCTestCase {
         var status = validStatus(); status.flags = 0
         XCTAssertEqual(validateOpenRAIDUserClientStatus(status), [.readOnlyFlag])
     }
+
+    func testSectorPattern() {
+        let sector0 = openRAIDExpectedSectorPattern(lba: 0, blocks: 1)
+        XCTAssertEqual(Array(sector0.prefix(8)), [0x07, 0x14, 0x21, 0x2E, 0x3B, 0x48, 0x55, 0x62])
+        let last = openRAIDExpectedSectorPattern(lba: 131071, blocks: 1)
+        XCTAssertEqual(last.first, 0x07)
+        XCTAssertEqual(last.last, 0xFA)
+    }
+
+    func testReadBounds() {
+        XCTAssertTrue(openRAIDReadBoundsValid(lba: 0, blocks: 1))
+        XCTAssertTrue(openRAIDReadBoundsValid(lba: 131071, blocks: 1))
+        XCTAssertFalse(openRAIDReadBoundsValid(lba: 131071, blocks: 2))
+        XCTAssertFalse(openRAIDReadBoundsValid(lba: 0, blocks: 0))
+        XCTAssertFalse(openRAIDReadBoundsValid(lba: 0, blocks: 9))
+    }
 }

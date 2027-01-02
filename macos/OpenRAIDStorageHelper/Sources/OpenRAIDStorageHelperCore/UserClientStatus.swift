@@ -24,6 +24,8 @@ public struct OpenRAIDUserClientStatus: Equatable {
 }
 
 public let openRAIDUserClientSelectorGetStatus: UInt32 = 0
+public let openRAIDUserClientSelectorReadSector: UInt32 = 1
+public let openRAIDUserClientMaxReadBlocks: UInt64 = 8
 public let openRAIDUserClientStatusVersion: UInt64 = 1
 public let openRAIDUserClientFlagReadOnly: UInt32 = 0x1
 public let openRAIDExpectedCapacityBytes: UInt64 = 64 * 1024 * 1024
@@ -45,4 +47,19 @@ public func validateOpenRAIDUserClientStatus(_ status: OpenRAIDUserClientStatus)
     if status.blockCount != openRAIDExpectedCapacityBytes / openRAIDExpectedBlockSize { problems.append(.blockCount) }
     if (status.flags & openRAIDUserClientFlagReadOnly) == 0 { problems.append(.readOnlyFlag) }
     return problems
+}
+
+public func openRAIDExpectedSectorPattern(lba: UInt64, blocks: UInt64) -> [UInt8] {
+    let byteCount = Int(blocks * 512)
+    let base = lba * 512
+    var out = [UInt8](repeating: 0, count: byteCount)
+    for i in 0..<byteCount {
+        out[i] = UInt8((((base + UInt64(i)) * 13) + 7) & 0xFF)
+    }
+    return out
+}
+
+public func openRAIDReadBoundsValid(lba: UInt64, blocks: UInt64) -> Bool {
+    guard blocks > 0, blocks <= openRAIDUserClientMaxReadBlocks, lba < openRAIDExpectedCapacityBytes / openRAIDExpectedBlockSize else { return false }
+    return blocks <= (openRAIDExpectedCapacityBytes / openRAIDExpectedBlockSize) - lba
 }
