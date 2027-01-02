@@ -23,7 +23,7 @@ The probe is read-only and does not mount volumes, write to devices, or require 
 
 ## Validated on the M1
 
-On the dedicated M1 with v0.1.7 of the dext running, `openraid-storage-helper probe` found the `OpenRAIDVirtualDisk` service, printed its live counters (`Tasks`, `Reads`, `Writes`, `ReadBytes`, `WriteBytes`, `ZeroReads`, `ZeroWrites`, `LastOpcode`), and correctly reported the user client as unavailable because the dext does not implement one yet. This is read-only discovery only; the user client, entitlement-gated connection, and array I/O remain to be implemented.
+On the dedicated M1 with v0.1.7 of the dext running, `openraid-storage-helper probe` found the `OpenRAIDVirtualDisk` service and printed its live counters. With v0.1.8 loaded, the ad-hoc entitlement-signed helper opened the user client and queried selector 0 successfully: `version=1 capacityBytes=67108864 blockSize=512 blockCount=131072 flags=0x1`, which validated as the read-only 64 MiB geometry. An unsigned copy of the same helper was denied (`IOServiceOpen` returned `0xe00002e2`), confirming the `userclient-access` entitlement is enforced. This remains read-only status/discovery only; array read I/O, attach/detach/cancellation tests, and the production helper service are next.
 
 ## Planned v0.1.8 handshake
 

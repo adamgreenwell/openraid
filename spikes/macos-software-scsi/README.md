@@ -101,9 +101,13 @@ documentation. Never do that on a primary machine.
   0 returns an `OpenRAIDUserClientStatus` structure (protocol version, 64 MiB
   capacity, 512-byte block size, block count, read-only flag) through
   `IOConnectCallStructMethod`; no mutating or member-I/O selector exists yet.
-  The build was signed and staged as `[activated enabled]` on the M1, and the
-  helper was ad-hoc signed with the `userclient-access` entitlement for the
-  post-reboot handshake test.
+  The build was signed, staged as `[activated enabled]`, and loaded on the M1;
+  an ad-hoc signed helper carrying the `userclient-access` entitlement opened
+  the user client and received `version=1 capacityBytes=67108864 blockSize=512
+  blockCount=131072 flags=0x1`, matching the read-only 64 MiB geometry. An
+  unsigned copy of the helper was denied with IOServiceOpen error
+  `0xe00002e2`, confirming the entitlement gate. No read/write or other
+  mutating selector is exposed yet.
 - Extension removal through `OSSystemExtensionRequest.deactivationRequest`
   returns `OSSystemExtensionErrorDomain error 13` (authorization required) when
   driven over SSH without interactive administrator authorization; the GUI
