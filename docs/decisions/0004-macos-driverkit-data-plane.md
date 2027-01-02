@@ -122,7 +122,11 @@ and the alternatives below reconsidered.
 ## Review items
 
 - Phase 0 spike result: compile, sign, approve, discover LUN, format, read/write
-  verify, remove — see [`spikes/macos-software-scsi/`](../../spikes/macos-software-scsi/README.md).
+  verify, remove — v0.1.7 passes APFS format, 16 MiB write/remount SHA-256
+  verification, and `diskutil verifyVolume` on the dedicated M1; removal requires
+  interactive administrator authorization over SSH. See
+  [`spikes/macos-software-scsi/`](../../spikes/macos-software-scsi/README.md) and
+  commit `295b1d4`.
 - Apple entitlement grant and distribution provisioning profile.
 - Minimum supported macOS version and the Intel Mac coverage decision.
 - SCSI command coverage needed for Disk Utility, APFS, exFAT, and common tools.
