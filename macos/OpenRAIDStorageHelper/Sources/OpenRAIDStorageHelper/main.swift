@@ -84,13 +84,33 @@ func probe() -> Int32 {
                 let problems = validateOpenRAIDUserClientStatus(status)
                 if problems.isEmpty {
                     print("  user-client status: valid read-only 64 MiB geometry")
-                    var readInput: [UInt64] = [0, 1]
-                    var sector = [UInt8](repeating: 0, count: 512)
-                    var sectorSize = sector.count
-                    let readResult = IOConnectCallMethod(connection, openRAIDUserClientSelectorReadSector, &readInput, 2, nil, 0, nil, nil, &sector, &sectorSize)
-                    let expected = openRAIDExpectedSectorPattern(lba: 0, blocks: 1)
-                    if readResult == KERN_SUCCESS && sectorSize == expected.count && sector == expected {
+                    func readSectors(lba: UInt64, blocks: UInt64) -> [UInt8]? {
+                        var readInput: [UInt64] = [lba, blocks]
+                        var data = [UInt8](repeating: 0, count: Int(blocks * 512))
+                        var dataSize = data.count
+                        let readResult = readInput.withUnsafeBufferPointer { buffer in
+                            IOConnectCallMethod(connection, openRAIDUserClientSelectorReadSector, buffer.baseAddress, 2, nil, 0, nil, nil, &data, &dataSize)
+                        }
+                        return (readResult == KERN_SUCCESS && dataSize == data.count) ? data : nil
+                    }
+                    let sector0 = readSectors(lba: 0, blocks: 1)
+                    let expected0 = openRAIDExpectedSectorPattern(lba: 0, blocks: 1)
+                    if sector0 == expected0 {
                         print("  user-client read: sector 0 pattern valid (512 bytes)")
+                        let last = readSectors(lba: 131071, blocks: 1)
+                        let expectedLast = openRAIDExpectedSectorPattern(lba: 131071, blocks: 1)
+                        if last == expectedLast {
+                            print("  user-client read: last sector (lba 131071) pattern valid (512 bytes)")
+                        } else {
+                            print("  user-client read: last sector validation failed")
+                        }
+                        let multi = readSectors(lba: 1234, blocks: 8)
+                        let expectedMulti = openRAIDExpectedSectorPattern(lba: 1234, blocks: 8)
+                        if multi == expectedMulti {
+                            print("  user-client read: 8-sector read at lba 1234 pattern valid (4096 bytes)")
+                        } else {
+                            print("  user-client read: 8-sector validation failed")
+                        }
                         var errorsRejected = true
                         for bad in [[UInt64(131071), 2], [0, 0], [0, 9]] {
                             var scratch = [UInt8](repeating: 0, count: 512)
@@ -110,7 +130,7 @@ func probe() -> Int32 {
                             print("  user-client errors: unexpected acceptance")
                         }
                     } else {
-                        print("  user-client read: failed (0x\(String(readResult, radix: 16)), size=\(sectorSize))")
+                        print("  user-client read: sector 0 validation failed")
                     }
                 } else {
                     print("  user-client status: unexpected values (\(problems))")
