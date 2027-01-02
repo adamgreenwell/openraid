@@ -21,7 +21,7 @@ echo "$INFO" | grep -q "Device / Media Name: *Virtual Disk" || { echo "FAIL: $DI
 echo "$INFO" | grep -q "Protocol: *SCSI" || { echo "FAIL: $DISK is not a SCSI device"; exit 1; }
 echo "$INFO" | grep -q "67108864 Bytes" || { echo "FAIL: $DISK is not 64 MiB"; exit 1; }
 
-MNT="/Volumes/$VOLUME"
+MNT="/${VOLUME_ROOT:-Volumes}/$VOLUME"
 echo "Erasing $DISK as APFS volume $VOLUME"
 diskutil eraseDisk APFS "$VOLUME" "$DISK"
 

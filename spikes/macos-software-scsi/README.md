@@ -83,7 +83,9 @@ documentation. Never do that on a primary machine.
   `diskutil mountDisk disk4` with a matching SHA-256, and `diskutil verifyVolume`
   exits 0. Dext counters after the validation run: Tasks=823, Reads=481,
   Writes=254, ZeroReads=0, ZeroWrites=0; no ZEROWRITE or MISMATCH diagnostics
-  were emitted.
+  were emitted. The validation script was run again from a clean state and
+  returned `RESULT: PASS` with Tasks=1571, Reads=846, Writes=555, ZeroReads=0,
+  ZeroWrites=0.
 - The earlier v0.1.5 failure was traced to the reported HBA limits: normal
   16 KiB WRITE(10) tasks succeeded, then the framework sent genuinely
   zero-length WRITE(10) tasks (`req=0`, `blocks=0`) at a small LBA (for example
@@ -143,16 +145,15 @@ embedded at `Contents/Library/SystemExtensions/com.adamgreenwell.openraid.Virtua
 3. Confirm the extension is active with `systemextensionsctl list` and by
    checking that a 64 MiB disk appears in `diskutil list` (the INQUIRY response
    reports `OPENRAID` as the manufacturer and `Virtual Disk` as the product).
-4. Run read/write tests against **only** that virtual disk. For example:
+4. Run the reproducible APFS validation script against **only** that virtual disk:
 
    ```bash
-   diskutil list
-   sudo diskutil eraseDisk APFS OpenRAIDTest diskN
-   diskutil verifyVolume diskNs1
+   scripts/validate-disk.sh disk4 OpenRAIDTest
    ```
 
-   Replace `diskN` with the virtual disk's identifier. Never select any other
-   disk.
+   The script refuses to touch anything that is not the 64 MiB SCSI `Virtual Disk`,
+   then formats APFS, writes 16 MiB of random data, unmounts/remounts, compares
+   SHA-256, and runs `diskutil verifyVolume`. Never pass another disk identifier.
 5. Inspect the dext's counters with `ioreg -r -n OpenRAIDVirtualDisk -l` (keys
    `Tasks`, `Reads`, `Writes`, `ReadBytes`, `WriteBytes`, `LastOpcode`) and its
    log messages with `log stream --predicate 'eventMessage CONTAINS "OpenRAIDVirtualDisk"'`.
