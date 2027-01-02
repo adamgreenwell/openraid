@@ -46,3 +46,7 @@ swift test --package-path macos/OpenRAIDStorageHelper
 ```
 
 Covers the status structure layout against the C protocol, valid geometry, wrong version, wrong geometry, and missing read-only flag.
+
+## Cancellation scope
+
+The current v0.1.10 user-client selectors are synchronous: status, target/LUN discovery, and sector read complete before `IOConnectCallMethod` returns, so there is no in-flight request to abort. Attach/detach and error-path behavior is covered by `probe` and `scripts/attach-detach-smoke.sh`. Cancellation and timeout tests will be added when asynchronous member/array I/O is introduced in the production helper.
