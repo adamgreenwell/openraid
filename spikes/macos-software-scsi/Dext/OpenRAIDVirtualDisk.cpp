@@ -28,7 +28,8 @@ namespace {
 constexpr uint64_t kBlockSize = 512;
 constexpr uint64_t kBlockCount = 131072; // 64 MiB
 constexpr uint64_t kDiskBytes = kBlockSize * kBlockCount;
-constexpr uint64_t kMaxTransfer = 64 * 1024;
+constexpr uint64_t kMaxTransfer = 1024 * 1024;
+constexpr uint64_t kMaxSegments = 256;
 
 } // namespace
 
@@ -190,8 +191,13 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserInitializeController)
     if (!constraints) {
         return kIOReturnNoMemory;
     }
-    set_number(constraints, kIOMaximumSegmentCountReadKey, 1);
-    set_number(constraints, kIOMaximumSegmentCountWriteKey, 1);
+    // Software I/O gives the dext a contiguous copied buffer, so there is no
+    // hardware DMA segment limit. Origin buffers from page-straddling user
+    // writes (notably the APFS container superblock) can span several
+    // segments; reporting a single segment caused the framework to deliver
+    // malformed zero-length WRITE(10) requests on macOS 27.3.
+    set_number(constraints, kIOMaximumSegmentCountReadKey, kMaxSegments);
+    set_number(constraints, kIOMaximumSegmentCountWriteKey, kMaxSegments);
     set_number(constraints, kIOMaximumSegmentByteCountReadKey, kMaxTransfer);
     set_number(constraints, kIOMaximumSegmentByteCountWriteKey, kMaxTransfer);
     set_number(constraints, kIOMinimumSegmentAlignmentByteCountKey, 4);
@@ -273,7 +279,7 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
     uint8_t out[64] = {};
     uint64_t outLength = 0;
 
-    if (ivars->debugLogged < 400) {
+    if (ivars->debugLogged < 2000) {
         ivars->debugLogged++;
         LOG("TASK n=%llu op=0x%02x size=%u dir=%u req=%llu dataLen=%llu iovm=0x%llx cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
             ivars->tasks, cdb[0], parallelRequest.fCommandSize, parallelRequest.fTransferDirection,
@@ -325,8 +331,8 @@ kern_return_t IMPL(OpenRAIDVirtualDisk, UserProcessParallelTask)
             }
             if (blocks == 0 && ivars->zeroWriteLogs < 6) {
                 ivars->zeroWriteLogs++;
-                LOG("ZEROWRITE req=%llu size=%u dir=%u dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x lba10=%llu blocks10=%llu",
-                    requested, parallelRequest.fCommandSize, parallelRequest.fTransferDirection, dataLength,
+                LOG("ZEROWRITE taskid=%llu req=%llu size=%u dir=%u dataLen=%llu cdb=%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x lba10=%llu blocks10=%llu",
+                    parallelRequest.fControllerTaskIdentifier, requested, parallelRequest.fCommandSize, parallelRequest.fTransferDirection, dataLength,
                     cdb[0], cdb[1], cdb[2], cdb[3], cdb[4], cdb[5], cdb[6], cdb[7], cdb[8], cdb[9], cdb[10], cdb[11],
                     read_be(cdb + 2, 4), read_be(cdb + 7, 2));
             }

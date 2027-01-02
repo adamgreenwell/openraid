@@ -78,19 +78,26 @@ documentation. Never do that on a primary machine.
   dext, and the dext creates `/dev/disk4` as a 64 MiB fixed SCSI disk with
   512-byte logical blocks (product `Virtual Disk`).
 - LUN discovery works, but filesystem formatting and read/write are not yet
-  validated. `diskutil eraseDisk APFS OpenRAIDTest disk4` writes a GPT and an
+  validated. `diskutil eraseDisk APFS OpenRAIDTest disk4` writes the GPT and an
   `Apple_APFS` partition, then does not complete; APFS marks the volume
-  `Damaged`, and the dext repeatedly completes zero-length WRITE(10) requests
-  at `lba=1395` from kernel threads. The root cause is still open: the reported
-  CDB/requested transfer length and the dext's completion path both need to be
-  checked. Version 0.1.5 added rate-limited diagnostics for the first tasks and
-  first zero-length writes. Version 0.1.6 additionally releases the copied data
+  `Damaged`. Diagnostics captured on v0.1.5 show normal 16 KiB WRITE(10) tasks
+  succeeding, followed by repeated zero-length WRITE(10) tasks with `req=0`,
+  `blocks=0`, `dir=1` at a small LBA (for example LBA 47, likely the APFS
+  container superblock at the partition start). The request is genuinely
+  zero-length at the framework boundary. Version 0.1.6 releases the copied data
   buffer before invoking `ParallelTaskCompletion` (the framework's documented
-  ownership rule), logs READ/WRITE requests whose CDB byte count differs from
-  `fRequestedTransferCount`, and publishes `ZeroReads`/`ZeroWrites` counters.
-  Version 0.1.6 is built and installed on the dedicated M1, but the previous
-  0.1.4 dext process is stuck in the write loop and must be cleared by a reboot
-  before the new extension can launch and the diagnostics can be collected.
+  ownership rule), logs READ/WRITE CDB-vs-requested-length mismatches, and
+  publishes `ZeroReads`/`ZeroWrites` counters.
+- Version 0.1.7 raises the reported HBA limits from one segment / 64 KiB to 256
+  segments / 1 MiB per transfer (`kIOMaximumSegmentCount*`,
+  `kIOMaximumSegmentByteCount*`, `kIOMaximumByteCount*`). The previous
+  single-segment limit rejects page-straddling origin buffers on software
+  controllers; a 256-segment / 1 MiB configuration is what lets software-
+  controller APFS formatting proceed on macOS 27.3.1. Version 0.1.7 built and is
+  installed on the M1. macOS `kernelmanagerd` stages replacements but leaves the
+  old dext process alive in `[terminating for upgrade via delegate]`, and a
+  follow-up activation/deactivation returned `OSSystemExtensionErrorDomain
+  error 4`; a reboot is required to clear the old process and load the new build.
   Reboot and continue the APFS validation before relying on this spike for the
   macOS data-plane decision.
 - Developer ID archive export reaches provisioning and fails with "Team ...

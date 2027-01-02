@@ -40,7 +40,13 @@ final class ExtensionInstaller: NSObject, ObservableObject, OSSystemExtensionReq
         // starts, even when the Mac is being driven over SSH with no visible
         // window, so the only manual step is macOS approval.
         setStatus("Launching…")
-        activate()
+        // Allow an SSH-driven test run to deactivate the extension without
+        // clicking the UI (for example to clear a pending upgrade).
+        if ProcessInfo.processInfo.environment["OPENRAID_DEACTIVATE"] == "1" {
+            deactivate()
+        } else {
+            activate()
+        }
     }
 
     private func setStatus(_ message: String) {
